@@ -6,13 +6,13 @@
  * - Reserva temporal de Invitado con cuenta regresiva y detención segura automática.
  */
 
-import { CONFIG } from "./config.js?v=20261125b";
-import { apiService } from "./services/apiService.js?v=20261125b";
-import { wsService, WsState } from "./services/wsService.js?v=20261125b";
-import { appState } from "./state/appState.js?v=20261125b";
-import { VirtualJoystick } from "./components/joystick.js?v=20261125b";
-import { monitoreoManager } from "./components/monitoreo.js?v=20261125b";
-import { administracionManager } from "./components/administracion.js?v=20261125b";
+import { CONFIG } from "./config.js?v=20261129a";
+import { apiService } from "./services/apiService.js?v=20261129a";
+import { wsService, WsState } from "./services/wsService.js?v=20261129a";
+import { appState } from "./state/appState.js?v=20261129a";
+import { VirtualJoystick } from "./components/joystick.js?v=20261129a";
+import { monitoreoManager } from "./components/monitoreo.js?v=20261129a";
+import { administracionManager } from "./components/administracion.js?v=20261129a";
 
 const COMANDO_MAP = {
   AVANZAR: 1,
