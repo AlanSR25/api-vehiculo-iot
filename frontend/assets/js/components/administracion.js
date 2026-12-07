@@ -5,8 +5,8 @@
  * - INVITADO: "Prueba nuestros vehículos IoT" (Catálogo público y reserva exclusiva temporal).
  */
 
-import { apiService } from "../services/apiService.js?v=20261129a";
-import { formatearFechaHora } from "./monitoreo.js?v=20261129a";
+import { apiService } from "../services/apiService.js?v=20261206a";
+import { formatearFechaHora } from "./monitoreo.js?v=20261206a";
 
 function escapeHtml(str) {
   return String(str ?? "")

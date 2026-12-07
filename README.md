@@ -11,10 +11,10 @@
 ## 1. Enlaces Públicos y Contratos Activos
 
 * **Frontend Integrado (Control + Monitoreo + Administración)**: `https://alansr25.github.io/api-vehiculo-iot/`
-* **Base API HTTPS (Cloudflare TLS)**: `https://thomson-genetics-breaking-blond.trycloudflare.com`
-* **Documentación Swagger / OpenAPI**: `https://thomson-genetics-breaking-blond.trycloudflare.com/docs`
-* **Canal WebSocket Seguro Autenticado (WSS)**: `wss://thomson-genetics-breaking-blond.trycloudflare.com/ws/vehiculo/{id_vehiculo}?token={jwt}`
-* **Diagnóstico de Salud (API + RDS)**: `https://thomson-genetics-breaking-blond.trycloudflare.com/health`
+* **Base API HTTPS (Cloudflare TLS)**: `https://impulsatuweb.com.mx/iot-api`
+* **Documentación Swagger / OpenAPI**: `https://impulsatuweb.com.mx/iot-api/docs`
+* **Canal WebSocket Seguro Autenticado (WSS)**: `wss://impulsatuweb.com.mx/iot-api/ws/vehiculo/{id_vehiculo}?token={jwt}`
+* **Diagnóstico de Salud (API + RDS)**: `https://impulsatuweb.com.mx/iot-api/health`
 
 ---
 

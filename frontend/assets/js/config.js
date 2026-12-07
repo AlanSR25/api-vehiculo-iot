@@ -3,7 +3,7 @@
  * Compatible con GitHub Pages (sin secretos incrustados)
  */
 
-const BASE_HOST = "thomson-genetics-breaking-blond.trycloudflare.com";
+const BASE_HOST = "impulsatuweb.com.mx/iot-api";
 
 export const CONFIG = {
   // URL base HTTPS con certificado SSL oficial de confianza mundial (Cloudflare)

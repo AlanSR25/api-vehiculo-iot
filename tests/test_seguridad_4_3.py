@@ -9,7 +9,7 @@ import sys
 import urllib.error
 import urllib.request
 
-BASE = "https://thomson-genetics-breaking-blond.trycloudflare.com"
+BASE = "https://impulsatuweb.com.mx/iot-api"
 
 
 def req(method: str, path: str, body=None, token: str = None):
