@@ -6,13 +6,14 @@
  * - Reserva temporal de Invitado con cuenta regresiva y detención segura automática.
  */
 
-import { CONFIG } from "./config.js?v=20261206a";
+import { CONFIG } from "./config.js?v=20261209a";
 import { apiService } from "./services/apiService.js?v=20261206a";
 import { wsService, WsState } from "./services/wsService.js?v=20261206a";
 import { appState } from "./state/appState.js?v=20261206a";
 import { VirtualJoystick } from "./components/joystick.js?v=20261206a";
 import { monitoreoManager } from "./components/monitoreo.js?v=20261206a";
 import { administracionManager } from "./components/administracion.js?v=20261206a";
+import { DigitalTwinApp } from "./twin/twin-controller.js?v=20261209a";
 
 const COMANDO_MAP = {
   AVANZAR: 1,
@@ -34,13 +35,17 @@ let guestTimerInterval = null;
 let comandosActivosUnidad = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]);
 let guestSecondsLeft = 0;
 let loginModal = null;
+let twinApp = null;
+let apiHealthOnline = false;
 
 const dom = {
   // Pestañas
+  tabBtnGemelo: document.getElementById("tabBtnGemelo"),
   tabBtnControl: document.getElementById("tabBtnControl"),
   tabBtnMonitoreo: document.getElementById("tabBtnMonitoreo"),
   tabBtnAdmin: document.getElementById("tabBtnAdmin"),
   tabLabelAdmin: document.getElementById("tabLabelAdmin"),
+  vistaGemelo: document.getElementById("vistaGemelo"),
   vistaControl: document.getElementById("vistaControl"),
   vistaMonitoreo: document.getElementById("vistaMonitoreo"),
   vistaAdmin: document.getElementById("vistaAdministracion"),
@@ -106,6 +111,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   initAuthUI();
   initJoystick();
   bindButtons();
+  initDigitalTwin();
   initWebSocketListeners();
   initHealthPolling();
 
@@ -139,8 +145,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   await restaurarSesion();
 });
 
-// 2. Navegación 3 Pestañas
+// 2. Navegación 4 Pestañas (Gemelo 3D | Control | Monitoreo | Administración)
 function initNavigationTabs() {
+  dom.tabBtnGemelo?.addEventListener("click", () => {
+    activarPestana("GEMELO");
+    twinApp?.onTabShown();
+  });
   dom.tabBtnControl?.addEventListener("click", () => activarPestana("CONTROL"));
   dom.tabBtnMonitoreo?.addEventListener("click", () => {
     activarPestana("MONITOREO");
@@ -154,6 +164,7 @@ function initNavigationTabs() {
 
 function activarPestana(tab) {
   const map = {
+    GEMELO: [dom.tabBtnGemelo, dom.vistaGemelo],
     CONTROL: [dom.tabBtnControl, dom.vistaControl],
     MONITOREO: [dom.tabBtnMonitoreo, dom.vistaMonitoreo],
     ADMIN: [dom.tabBtnAdmin, dom.vistaAdmin],
@@ -164,6 +175,18 @@ function activarPestana(tab) {
     btn?.setAttribute("aria-selected", active ? "true" : "false");
     view?.classList.toggle("d-none", !active);
   });
+  if (tab === "GEMELO") twinApp?.onTabShown();
+}
+
+function initDigitalTwin() {
+  twinApp = new DigitalTwinApp({
+    sendRestCommand: (code, vehicleId, origen) => apiService.enviarMovimiento(code, vehicleId, origen),
+    getToken: () => apiService.getToken(),
+    onRequireLogin: () => loginModal?.show(),
+  });
+  twinApp.init();
+  twinApp.setVehicleId(activeVehicleId);
+  twinApp.onTabShown();
 }
 
 // 3. Autenticación y Sesiones
@@ -226,8 +249,8 @@ async function restaurarSesion() {
   if (!apiService.getToken()) {
     currentUser = null;
     actualizarHeaderSesion();
-    // Sin sesión: llevar directo al Catálogo Público / Acceso
-    activarPestana("ADMIN");
+    // Sin sesión: mostrar Gemelo 3D en modo DEMO local listo para usar
+    activarPestana("GEMELO");
     await administracionManager.renderPorRol(null, null);
     return;
   }
@@ -341,8 +364,10 @@ async function cambiarVehiculoActivo(vehicleId, vehicleName) {
   if (dom.headerVehiculoBadge) dom.headerVehiculoBadge.innerHTML = `<i class="bi bi-cpu"></i> Unidad #${activeVehicleId}`;
   if (dom.headerVehiculoSelect) dom.headerVehiculoSelect.value = String(activeVehicleId);
 
-  // Actualizar Monitoreo y reconectar WSS autenticado solo a esta unidad
+  // Actualizar Monitoreo, Gemelo 3D y reconectar WSS autenticado solo a esta unidad
   monitoreoManager.setVehicle(activeVehicleId, activeVehicleName);
+  twinApp?.setVehicleId(activeVehicleId);
+  twinApp?.setConnectivity({ hasSession: Boolean(apiService.getToken()), apiOnline: apiHealthOnline, wsOnline: appState.wsEstado === WsState.ONLINE });
   wsService.connect(activeVehicleId, apiService.getToken());
 
   await Promise.all([
@@ -362,6 +387,7 @@ async function adaptarBotonesPorCapacidad(vehicleId) {
     const cmds = await apiService.getComandos(vehicleId);
     const codigosActivos = new Set((cmds || []).filter((c) => c.activo).map((c) => Number(c.codigo)));
     comandosActivosUnidad = codigosActivos;
+    twinApp?.setEnabledCodes(Array.from(codigosActivos));
     if (codigosActivos.size > 0) {
       if (dom.btnSubir) dom.btnSubir.disabled = !codigosActivos.has(5);
       if (dom.btnBajar) dom.btnBajar.disabled = !codigosActivos.has(6);
@@ -534,6 +560,11 @@ function initWebSocketListeners() {
   wsService.onStateChange((state) => {
     appState.wsEstado = state;
     renderWsStatus(state);
+    twinApp?.setConnectivity({
+      wsOnline: state === WsState.ONLINE,
+      apiOnline: apiHealthOnline,
+      hasSession: Boolean(apiService.getToken()),
+    });
     if (state === WsState.ONLINE && apiService.getToken()) {
       monitoreoManager.cargarDatosCompletos().catch(() => {});
     }
@@ -555,6 +586,7 @@ function handleWebSocketMessage(msg) {
   dom.logWs.className = "badge bg-success-subtle text-success border border-success-subtle";
 
   monitoreoManager.procesarEventoWss(msg);
+  twinApp?.handleWssEvent(msg);
 
   if (evento === "SESION_INVITADO_EXPIRADA" && currentUser?.rol === "INVITADO") {
     finalizarModoInvitado(true);
@@ -583,11 +615,15 @@ function initHealthPolling() {
   const check = async () => {
     try {
       const data = await apiService.getHealth();
-      renderApiStatus(data.api === "ok" ? "DISPONIBLE" : "NO_DISPONIBLE");
+      apiHealthOnline = data.api === "ok";
+      renderApiStatus(apiHealthOnline ? "DISPONIBLE" : "NO_DISPONIBLE");
       renderRdsStatus(data.base_de_datos === "ok" ? "DISPONIBLE" : "NO_DISPONIBLE");
+      twinApp?.setConnectivity({ apiOnline: apiHealthOnline, hasSession: Boolean(apiService.getToken()) });
     } catch {
+      apiHealthOnline = false;
       renderApiStatus("NO_DISPONIBLE");
       renderRdsStatus("SIN_VERIFICAR");
+      twinApp?.setConnectivity({ apiOnline: false, hasSession: Boolean(apiService.getToken()) });
     }
   };
   check();
