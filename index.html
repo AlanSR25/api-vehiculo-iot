@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
   
   <!-- Estilos propios -->
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261206a" />
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261209a" />
 </head>
 <body>
 
@@ -62,11 +62,16 @@
     </div>
   </div>
 
-  <!-- Barra de Navegación: CONTROL | MONITOREO | ADMINISTRACIÓN -->
+  <!-- Barra de Navegación: GEMELO 3D | CONTROL | MONITOREO | ADMINISTRACIÓN -->
   <nav class="container my-2" aria-label="Navegación principal">
     <ul class="nav nav-pills nav-fill bg-dark p-1 rounded-3 border border-secondary-subtle" role="tablist">
       <li class="nav-item" role="presentation">
-        <button class="nav-link active fw-bold d-flex align-items-center justify-content-center gap-1 py-2" id="tabBtnControl" type="button" role="tab" aria-controls="vistaControl" aria-selected="true">
+        <button class="nav-link active fw-bold d-flex align-items-center justify-content-center gap-1 py-2" id="tabBtnGemelo" type="button" role="tab" aria-controls="vistaGemelo" aria-selected="true">
+          <i class="bi bi-box fs-5"></i> <span>Gemelo 3D</span>
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link fw-bold d-flex align-items-center justify-content-center gap-1 py-2" id="tabBtnControl" type="button" role="tab" aria-controls="vistaControl" aria-selected="false">
           <i class="bi bi-controller fs-5"></i> <span>Control</span>
         </button>
       </li>
@@ -135,8 +140,195 @@
       </div>
     </div>
 
+    <!-- ==================== VISTA 0: GEMELO DIGITAL 3D (5.4) ==================== -->
+    <section id="vistaGemelo" aria-label="Gemelo Digital 3D WZY Crane">
+      <div id="twinFeedbackBanner" class="alert alert-info py-2 small mb-2 d-none" role="status" aria-live="polite"></div>
+
+      <div class="row g-3">
+        <!-- Visor 3D Central (Three.js + OrbitControls + 6 vistas + DEMO/REAL) -->
+        <div class="col-12 col-xl-8">
+          <section class="glass-card p-3 twin-stage-card h-100">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="fw-bold text-white small"><i class="bi bi-box-seam text-warning me-1"></i>WZY CRANE · SUPER POWER (Gemelo 3D)</span>
+                <span id="twinModeBadge" class="badge bg-info text-dark">DEMO (Simulación local)</span>
+                <span id="twinPoseSourceBadge" class="badge bg-dark border border-secondary text-secondary">Pose estimada (sin sensores)</span>
+              </div>
+              <div class="btn-group btn-group-sm" role="group" aria-label="Modo DEMO o REAL">
+                <button id="btnTwinModeDemo" type="button" class="btn btn-outline-info active">DEMO (Local)</button>
+                <button id="btnTwinModeReal" type="button" class="btn btn-outline-danger">REAL (WSS)</button>
+              </div>
+            </div>
+
+            <!-- Contenedor WebGL Three.js -->
+            <div class="twin-viewport-wrap mb-2">
+              <div id="twinViewport3d" class="w-100 h-100"></div>
+
+              <div class="twin-hud-top">
+                <span id="twinLoadingBadge" class="badge bg-warning text-dark">Cargando modelo 3D...</span>
+                <div class="d-flex gap-1 ms-auto">
+                  <span id="twinModalityBadge" class="twin-hud-pill text-info fw-semibold">JOYSTICK</span>
+                  <span id="twinFpsBadge" class="twin-hud-pill text-success fw-semibold">-- FPS</span>
+                </div>
+              </div>
+
+              <div class="twin-hud-bottom">
+                <span id="twinPoseCoordsText" class="twin-hud-pill">X:0cm Z:0cm · Giro:0° · Pluma:32° · Gancho:11cm</span>
+                <div class="btn-group btn-group-sm">
+                  <button id="btnTwinZoomIn" type="button" class="btn btn-dark border-secondary" title="Acercar"><i class="bi bi-zoom-in"></i></button>
+                  <button id="btnTwinZoomOut" type="button" class="btn btn-dark border-secondary" title="Alejar"><i class="bi bi-zoom-out"></i></button>
+                  <button id="btnTwinResetView" type="button" class="btn btn-dark border-secondary" title="Restablecer cámara"><i class="bi bi-camera-video"></i></button>
+                  <button id="btnTwinResetPose" type="button" class="btn btn-dark border-warning text-warning" title="Reset visual local (no físico)"><i class="bi bi-arrow-counterclockwise"></i></button>
+                  <button id="btnTwinFullscreen" type="button" class="btn btn-dark border-secondary" title="Pantalla completa"><i class="bi bi-arrows-fullscreen"></i></button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 6 Vistas de Cámara (comparación directa contra las 6 fotografías físicas) -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Vistas de cámara">
+                <button type="button" class="btn btn-outline-secondary" data-twin-cam="iso45">45°</button>
+                <button type="button" class="btn btn-outline-secondary" data-twin-cam="front">Frente</button>
+                <button type="button" class="btn btn-outline-secondary" data-twin-cam="back">Atrás</button>
+                <button type="button" class="btn btn-outline-secondary" data-twin-cam="left">Lat. Izq</button>
+                <button type="button" class="btn btn-outline-secondary" data-twin-cam="right">Lat. Der</button>
+                <button type="button" class="btn btn-outline-secondary" data-twin-cam="top">Arriba</button>
+              </div>
+              <small class="text-secondary">Arrastra para rotar 360° · Rueda para zoom · <span class="text-warning">Reset visual ≠ físico</span></small>
+            </div>
+
+            <!-- Telemetría de sincronización (Solicitud ≠ HTTP ≠ WSS ≠ Físico) -->
+            <div class="row g-2 small">
+              <div class="col-6 col-md-3">
+                <div class="p-2 rounded bg-dark border border-secondary-subtle h-100">
+                  <div class="text-secondary" style="font-size:0.7rem">ÚLTIMO COMANDO</div>
+                  <div id="twinLastCmdText" class="text-white fw-semibold text-truncate">Ninguna</div>
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="p-2 rounded bg-dark border border-secondary-subtle h-100">
+                  <div class="text-secondary" style="font-size:0.7rem">HTTP REST</div>
+                  <div id="twinHttpText" class="text-info fw-semibold text-truncate">DEMO (sin HTTP)</div>
+                </div>
+              </div>
+              <div class="col-6 col-md-4">
+                <div class="p-2 rounded bg-dark border border-secondary-subtle h-100">
+                  <div class="text-secondary" style="font-size:0.7rem">EVENTO WSS</div>
+                  <div id="twinWssText" class="text-success fw-semibold text-truncate">—</div>
+                </div>
+              </div>
+              <div class="col-6 col-md-2">
+                <div class="p-2 rounded bg-dark border border-secondary-subtle h-100">
+                  <div class="text-secondary" style="font-size:0.7rem">LATENCIA</div>
+                  <div id="twinLatencyText" class="text-warning fw-bold">—</div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Columna derecha: STOP prioritario, 4 Modalidades (1 activa a la vez) y Prueba Articular DEMO -->
+        <div class="col-12 col-xl-4 d-flex flex-column gap-3">
+          <!-- STOP prioritario siempre visible -->
+          <button id="btnTwinStop" type="button" class="btn btn-stop-priority w-100 d-flex align-items-center justify-content-center gap-2">
+            <i class="bi bi-octagon-fill fs-5"></i> DETENER PRIORITARIO (9 · Esc)
+          </button>
+
+          <!-- Selector de las 4 modalidades (solo 1 activa a la vez, STOP al cambiar) -->
+          <section class="glass-card p-3">
+            <span class="text-secondary small fw-semibold text-uppercase d-block mb-2">
+              <i class="bi bi-diagram-3 text-info me-1"></i>Modalidad Activa (1 a la vez)
+            </span>
+            <div class="row g-1 mb-3">
+              <div class="col-6"><button type="button" class="btn btn-sm btn-info text-dark fw-semibold w-100" data-twin-modality="JOYSTICK"><i class="bi bi-controller me-1"></i>Joystick</button></div>
+              <div class="col-6"><button type="button" class="btn btn-sm btn-outline-secondary fw-semibold w-100" data-twin-modality="CV_CAMARA"><i class="bi bi-camera-video me-1"></i>Cámara CV</button></div>
+              <div class="col-6"><button type="button" class="btn btn-sm btn-outline-secondary fw-semibold w-100" data-twin-modality="GIROSCOPIO"><i class="bi bi-phone-vibrate me-1"></i>Giroscopio</button></div>
+              <div class="col-6"><button type="button" class="btn btn-sm btn-outline-secondary fw-semibold w-100" data-twin-modality="VOZ_IA"><i class="bi bi-mic-fill me-1"></i>Voz IA</button></div>
+            </div>
+
+            <!-- Panel 1: Joystick -->
+            <div id="twinPanelJoystick">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <small class="text-secondary">Orugas diferenciales</small>
+                <span id="twinJoystickDir" class="badge bg-dark border border-secondary">NEUTRAL</span>
+              </div>
+              <div class="joystick-zone py-1">
+                <div class="joystick-base" id="twinJoystickContainer" style="width:155px;height:155px;" aria-label="Joystick Gemelo 3D">
+                  <div class="joystick-crosshair"></div>
+                  <div class="joystick-stick" style="width:52px;height:52px;"></div>
+                </div>
+              </div>
+              <div class="row g-2 mt-2">
+                <div class="col-6"><button type="button" class="btn btn-sm btn-outline-info w-100" data-twin-cmd="5"><i class="bi bi-arrow-up-circle me-1"></i>Subir (5)</button></div>
+                <div class="col-6"><button type="button" class="btn btn-sm btn-outline-info w-100" data-twin-cmd="6"><i class="bi bi-arrow-down-circle me-1"></i>Bajar (6)</button></div>
+                <div class="col-6"><button type="button" class="btn btn-sm btn-outline-warning w-100" data-twin-cmd="7"><i class="bi bi-lightbulb me-1"></i>Luz (7)</button></div>
+                <div class="col-6"><button type="button" class="btn btn-sm btn-outline-success w-100" data-twin-cmd="8"><i class="bi bi-record-circle me-1"></i>Grabar (8)</button></div>
+              </div>
+            </div>
+
+            <!-- Panel 2: Cámara CV -->
+            <div id="twinPanelCv" class="d-none">
+              <video id="twinCvVideo" class="w-100 rounded border border-secondary mb-2 bg-black" style="max-height:150px; object-fit:cover; transform:scaleX(-1);" playsinline muted></video>
+              <div class="d-flex gap-2 mb-2">
+                <button id="btnTwinCvStart" type="button" class="btn btn-sm btn-primary flex-grow-1"><i class="bi bi-camera-video me-1"></i>Activar Cámara</button>
+                <button id="btnTwinCvStop" type="button" class="btn btn-sm btn-outline-secondary">Apagar</button>
+              </div>
+              <small id="twinCvStatus" class="text-secondary d-block">1 dedo=Avanzar · 2=Atrás · 3=Izq · 4=Der · 5=Subir · Puño=Detener</small>
+            </div>
+
+            <!-- Panel 3: Giroscopio -->
+            <div id="twinPanelGyro" class="d-none">
+              <div class="d-flex gap-2 mb-2">
+                <button id="btnTwinGyroStart" type="button" class="btn btn-sm btn-primary flex-grow-1"><i class="bi bi-phone-vibrate me-1"></i>Activar Sensores</button>
+                <button id="btnTwinGyroCal" type="button" class="btn btn-sm btn-outline-warning">Calibrar</button>
+              </div>
+              <button id="btnTwinGyroHold" type="button" class="btn btn-outline-success w-100 fw-bold py-2 mb-2" style="touch-action:none;">
+                MANTÉN PRESIONADO PARA MOVER
+              </button>
+              <small id="twinGyroStatus" class="text-secondary d-block">Inclina el teléfono manteniendo presionado.</small>
+            </div>
+
+            <!-- Panel 4: Voz IA (con confirmación explícita obligatoria) -->
+            <div id="twinPanelVoice" class="d-none">
+              <div class="d-flex gap-2 mb-2">
+                <button id="btnTwinVoiceListen" type="button" class="btn btn-sm btn-primary w-100"><i class="bi bi-mic-fill me-1"></i>Hablar instrucción</button>
+              </div>
+              <div class="input-group input-group-sm mb-2">
+                <input id="inputTwinVoiceText" type="text" class="form-control bg-dark text-white border-secondary" placeholder="Ej: avanza, sube, gira izquierda..." />
+                <button id="btnTwinVoiceInterpret" type="button" class="btn btn-warning text-dark fw-semibold">IA</button>
+              </div>
+              <div id="twinVoiceProposalText" class="p-2 rounded bg-dark border border-info-subtle small text-info mb-2">Sin propuesta pendiente.</div>
+              <div class="row g-2">
+                <div class="col-6"><button id="btnTwinVoiceConfirm" type="button" class="btn btn-sm btn-success w-100 fw-bold" disabled>Confirmar</button></div>
+                <div class="col-6"><button id="btnTwinVoiceReject" type="button" class="btn btn-sm btn-outline-danger w-100" disabled>Rechazar</button></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Prueba individual de articulaciones en DEMO (Requisito 6.3) -->
+          <section id="twinDemoJointsCard" class="glass-card p-3">
+            <span class="text-secondary small fw-semibold text-uppercase d-block mb-2">
+              <i class="bi bi-sliders text-warning me-1"></i>Prueba Articular Individual (Solo DEMO)
+            </span>
+            <div class="mb-2">
+              <label class="form-label small d-flex justify-content-between mb-0"><span>Plataforma 360° (turret_pivot)</span><span id="twinValTurret">0°</span></label>
+              <input id="twinSliderTurret" type="range" class="form-range" min="-180" max="180" value="0" />
+            </div>
+            <div class="mb-2">
+              <label class="form-label small d-flex justify-content-between mb-0"><span>Pluma celosía (boom_pivot 14°–66°)</span><span id="twinValBoom">32°</span></label>
+              <input id="twinSliderBoom" type="range" class="form-range" min="14" max="66" value="32" />
+            </div>
+            <div>
+              <label class="form-label small d-flex justify-content-between mb-0"><span>Cable / Gancho (hook_pivot)</span><span id="twinValHook">11 cm</span></label>
+              <input id="twinSliderHook" type="range" class="form-range" min="5" max="24" value="11" />
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
     <!-- ==================== VISTA 1: CONTROL (4.1) ==================== -->
-    <section id="vistaControl" aria-label="Panel de Control del Vehículo">
+    <section id="vistaControl" class="d-none" aria-label="Panel de Control del Vehículo">
       <div class="row g-3">
         <div class="col-12 col-lg-6">
           <section class="glass-card p-3 text-center h-100 d-flex flex-column justify-content-between">
@@ -603,7 +795,7 @@
       <p class="mb-0">
         Desarrollado por <strong class="text-white">Alan Santiago Rodríguez</strong> (Matrícula: 22200767) · 2026
       </p>
-      <small class="text-secondary">Implementación de Soluciones IoT (4.1 Control · 4.2 Monitoreo · 4.3 Administración) · AWS EC2 & RDS · GitHub Pages</small>
+      <small class="text-secondary">Implementación de Soluciones IoT (4.1 Control · 4.2 Monitoreo · 4.3 Administración · 5.4 Gemelo Digital) · AWS EC2 & RDS · GitHub Pages</small>
     </div>
   </footer>
 
@@ -611,6 +803,6 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
   <!-- Aplicación Modular ES6+ -->
-  <script type="module" src="assets/js/main.js?v=20261206a"></script>
+  <script type="module" src="assets/js/main.js?v=20261209a"></script>
 </body>
 </html>
