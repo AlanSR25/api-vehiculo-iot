@@ -166,7 +166,8 @@
 
               <div class="twin-hud-top">
                 <span id="twinLoadingBadge" class="badge bg-warning text-dark">Cargando modelo 3D...</span>
-                <div class="d-flex gap-1 ms-auto">
+                <div class="d-flex flex-wrap gap-1 ms-auto">
+                  <span id="twinCargoBadge" class="twin-hud-pill text-warning fw-semibold">Cargas: 0/3</span>
                   <span id="twinModalityBadge" class="twin-hud-pill text-info fw-semibold">JOYSTICK</span>
                   <span id="twinFpsBadge" class="twin-hud-pill text-success fw-semibold">-- FPS</span>
                 </div>
@@ -175,6 +176,8 @@
               <div class="twin-hud-bottom">
                 <span id="twinPoseCoordsText" class="twin-hud-pill">X:0cm Z:0cm · Giro:0° · Pluma:32° · Gancho:11cm</span>
                 <div class="btn-group btn-group-sm">
+                  <button id="btnTwinReleaseCargo" type="button" class="btn btn-success border-secondary" title="Soltar carga enganchada" disabled><i class="bi bi-box-arrow-down"></i></button>
+                  <button id="btnTwinResetCargos" type="button" class="btn btn-dark border-info text-info" title="Reiniciar cargas en la obra"><i class="bi bi-boxes"></i></button>
                   <button id="btnTwinZoomIn" type="button" class="btn btn-dark border-secondary" title="Acercar"><i class="bi bi-zoom-in"></i></button>
                   <button id="btnTwinZoomOut" type="button" class="btn btn-dark border-secondary" title="Alejar"><i class="bi bi-zoom-out"></i></button>
                   <button id="btnTwinResetView" type="button" class="btn btn-dark border-secondary" title="Restablecer cámara"><i class="bi bi-camera-video"></i></button>
@@ -803,6 +806,6 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
   <!-- Aplicación Modular ES6+ -->
-  <script type="module" src="assets/js/main.js?v=20261209a"></script>
+  <script type="module" src="assets/js/main.js?v=20261209b"></script>
 </body>
 </html>
