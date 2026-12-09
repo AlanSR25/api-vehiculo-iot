@@ -5,7 +5,7 @@
 
 import { TwinMotionController } from "./twin-motion.js?v=20261209a";
 import { TwinSyncController, TwinMode, InputModality } from "./twin-sync.js?v=20261209a";
-import { TwinViewer3D } from "./twin-viewer.js?v=20261209a";
+import { TwinViewer3D } from "./twin-viewer.js?v=20261209b";
 import { TwinGyroModality, TwinVoiceModality, TwinCvModality } from "./twin-modalities.js?v=20261209a";
 import { VirtualJoystick } from "../components/joystick.js?v=20261206a";
 
@@ -61,6 +61,9 @@ export class DigitalTwinApp {
       btnResetView: document.getElementById("btnTwinResetView"),
       btnResetPose: document.getElementById("btnTwinResetPose"),
       btnFullscreen: document.getElementById("btnTwinFullscreen"),
+      cargoBadge: document.getElementById("twinCargoBadge"),
+      btnReleaseCargo: document.getElementById("btnTwinReleaseCargo"),
+      btnResetCargos: document.getElementById("btnTwinResetCargos"),
       camButtons: Array.from(document.querySelectorAll("[data-twin-cam]")),
 
       // Controles de prueba articular DEMO
@@ -117,6 +120,15 @@ export class DigitalTwinApp {
       container: this.dom.viewport,
       motionController: this.motion,
       onFrameStats: ({ fps, snapshot }) => this._renderFrameStats(fps, snapshot),
+      onCargoEvent: ({ delivered, total, attachedName, message }) => {
+        if (this.dom.cargoBadge) {
+          this.dom.cargoBadge.textContent = attachedName
+            ? `Carga: ${attachedName} (${delivered}/${total})`
+            : `Cargas: ${delivered}/${total}`;
+        }
+        if (this.dom.btnReleaseCargo) this.dom.btnReleaseCargo.disabled = !attachedName;
+        if (message && delivered > 0) this._showBanner(message, "success");
+      },
       onError: (err) => this._showBanner(`Error cargando WebGL/Three.js: ${err.message}`, "danger"),
     });
     try {
@@ -235,6 +247,8 @@ export class DigitalTwinApp {
       this._showBanner("Pose visual restablecida (solo simulación local, NO mueve el vehículo físico).", "info");
     });
     this.dom.btnFullscreen?.addEventListener("click", () => this.viewer?.toggleFullscreen());
+    this.dom.btnReleaseCargo?.addEventListener("click", () => this.viewer?.releaseCargo());
+    this.dom.btnResetCargos?.addEventListener("click", () => this.viewer?.resetCargos());
 
     // Sliders articulares en DEMO (validación individual de plataforma, pluma y gancho)
     const onJointSlider = () => {
