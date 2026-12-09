@@ -13,7 +13,7 @@ import { appState } from "./state/appState.js?v=20261206a";
 import { VirtualJoystick } from "./components/joystick.js?v=20261206a";
 import { monitoreoManager } from "./components/monitoreo.js?v=20261206a";
 import { administracionManager } from "./components/administracion.js?v=20261206a";
-import { DigitalTwinApp } from "./twin/twin-controller.js?v=20261209b";
+import { DigitalTwinApp } from "./twin/twin-controller.js?v=20261209c";
 
 const COMANDO_MAP = {
   AVANZAR: 1,
