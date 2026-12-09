@@ -399,21 +399,22 @@ function createDynamicCylinder(THREE, barrelRadius, rodRadius, materials) {
   const root = new THREE.Group();
   root.add(barrelGroup, rodGroup);
 
-  const tmpA = new THREE.Vector3();
-  const tmpB = new THREE.Vector3();
+  const dir = new THREE.Vector3();
+  const negDir = new THREE.Vector3();
+  const zAxis = new THREE.Vector3(0, 0, 1);
 
   function alignBetween(localA, localB) {
-    tmpA.copy(localA);
-    tmpB.copy(localB);
-    const totalLen = Math.max(0.02, tmpA.distanceTo(tmpB));
-    const barrelLen = totalLen * 0.58;
+    dir.subVectors(localB, localA);
+    const totalLen = Math.max(0.02, dir.length());
+    dir.normalize();
+    negDir.copy(dir).negate();
 
-    barrelGroup.position.copy(tmpA);
-    barrelGroup.lookAt(tmpB);
-    barrelGroup.scale.set(1, 1, barrelLen);
+    barrelGroup.position.copy(localA);
+    barrelGroup.quaternion.setFromUnitVectors(zAxis, dir);
+    barrelGroup.scale.set(1, 1, totalLen * 0.58);
 
-    rodGroup.position.copy(tmpB);
-    rodGroup.lookAt(tmpA);
+    rodGroup.position.copy(localB);
+    rodGroup.quaternion.setFromUnitVectors(zAxis, negDir);
     rodGroup.scale.set(1, 1, totalLen * 0.65);
   }
 
@@ -426,10 +427,15 @@ function createDynamicCable(THREE, radius, material) {
   geo.translate(0, 0, 0.5);
   const mesh = new THREE.Mesh(geo, material);
 
+  const dir = new THREE.Vector3();
+  const zAxis = new THREE.Vector3(0, 0, 1);
+
   function alignBetween(localA, localB) {
-    const len = Math.max(0.005, localA.distanceTo(localB));
+    dir.subVectors(localB, localA);
+    const len = Math.max(0.005, dir.length());
+    dir.normalize();
     mesh.position.copy(localA);
-    mesh.lookAt(localB);
+    mesh.quaternion.setFromUnitVectors(zAxis, dir);
     mesh.scale.set(1, 1, len);
   }
 

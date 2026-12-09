@@ -7,7 +7,7 @@
 
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
-import { createWzyCraneModel } from "./twin-model.js?v=20261209b";
+import { createWzyCraneModel } from "./twin-model.js?v=20261209c";
 
 const CAMERA_PRESETS = Object.freeze({
   iso45: { pos: [0.48, 0.34, 0.48], target: [0.0, 0.12, 0.08] },
