@@ -1,239 +1,161 @@
 /**
- * twin-modalities.js - Adaptadores ligeros integrados para las 4 modalidades en CONTROL (Práctica 5.4):
+ * twin-modalities.js - Adaptadores completos de las 4 modalidades integradas en CONTROL (Práctica 5.4):
  *  1) JOYSTICK (ya existente en CONTROL)
- *  2) CV_CAMARA (gestos rápidos con webcam + MediaPipe Hands)
- *  3) GIROSCOPIO (DeviceOrientation + habilitación mantenida)
- *  4) VOZ_IA (Web Speech API + Gemini/Groq /iot-ia/voice/interpret CON confirmación explícita)
- *
- * Todas las modalidades envían comandos exclusivamente a través de TwinSyncController.submitCommand().
+ *  2) CV_CAMARA: Motor completo de Práctica 5.1 (MediaPipe Tasks Vision 2 manos, 21 landmarks dibujados
+ *     en Canvas, vector 0->9, espejo, calibración neutral, gesto-engine.js, estabilidad 250ms, pérdida 200ms).
+ *  3) GIROSCOPIO: Motor completo de Práctica 5.2 (OrientationFilter EMA + circular alpha + screen transform +
+ *     ShakeDetector vertical para SUBIR #5 y BAJAR #6 + hold-to-enable).
+ *  4) VOZ_IA: Motor completo de Práctica 5.3 (Web Speech API es-MX maxAlternatives=3 + diccionario tolerante
+ *     al ruido + escucha 1 orden / escucha continua + Gemini/Groq /iot-ia/voice/interpret + confirmación explícita).
  */
 
 import { InputModality, resolveCommandCode } from "./twin-sync.js?v=20261209a";
+import {
+  evaluateHandsGesture,
+  buildNeutralCalibration,
+} from "./gesture-engine.js?v=20261209e";
+import {
+  OrientationFilter,
+  buildOrientationCalibration,
+  evaluateOrientation,
+} from "./orientation-engine.js?v=20261209e";
+import { ShakeDetector } from "./shake-engine.js?v=20261209e";
 
 const AI_INTERPRET_URL = "https://impulsatuweb.com.mx/iot-ia/voice/interpret";
 
-/**
- * 1) Adaptador de Giroscopio (DeviceOrientation + dead-man switch)
- */
-export class TwinGyroModality {
-  constructor({ onCommand, onTelemetry }) {
-    this.onCommand = onCommand;
-    this.onTelemetry = onTelemetry;
-    this.active = false;
-    this.holding = false;
-    this.baseBeta = null;
-    this.baseGamma = null;
-    this.lastCode = 9;
-    this._handler = this._onOrientation.bind(this);
-  }
+const HAND_CONNECTIONS = [
+  [0, 1], [1, 2], [2, 3], [3, 4],
+  [0, 5], [5, 6], [6, 7], [7, 8],
+  [5, 9], [9, 10], [10, 11], [11, 12],
+  [9, 13], [13, 14], [14, 15], [15, 16],
+  [13, 17], [0, 17], [17, 18], [18, 19], [19, 20],
+];
 
-  async start() {
-    if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
-      const res = await DeviceOrientationEvent.requestPermission();
-      if (res !== "granted") throw new Error("Permiso de giroscopio denegado.");
-    }
-    this.baseBeta = null;
-    this.baseGamma = null;
-    this.active = true;
-    window.addEventListener("deviceorientation", this._handler, true);
-  }
+const GESTURE_TO_CODE = Object.freeze({
+  AVANZAR: 1,
+  RETROCEDER: 2,
+  GIRAR_IZQUIERDA: 3,
+  GIRAR_DERECHA: 4,
+  SUBIR_BRAZO: 5,
+  SUBIR: 5,
+  BAJAR_BRAZO: 6,
+  BAJAR: 6,
+  LUCES: 7,
+  LUZ: 7,
+  GRABAR_SECUENCIA: 8,
+  GRABAR: 8,
+  DETENER: 9,
+});
 
-  stop() {
-    this.active = false;
-    this.holding = false;
-    this.lastCode = 9;
-    window.removeEventListener("deviceorientation", this._handler, true);
-  }
-
-  calibrate() {
-    this.baseBeta = null;
-    this.baseGamma = null;
-  }
-
-  setHolding(isHolding) {
-    this.holding = Boolean(isHolding);
-    if (!this.holding && this.lastCode !== 9) {
-      this.lastCode = 9;
-      this.onCommand({ modality: InputModality.GIROSCOPIO, code: 9, origen: "TWIN_GIRO_SOLTAR" });
-    }
-  }
-
-  _onOrientation(ev) {
-    if (!this.active || !Number.isFinite(ev.beta) || !Number.isFinite(ev.gamma)) return;
-    if (this.baseBeta === null) {
-      this.baseBeta = ev.beta;
-      this.baseGamma = ev.gamma;
-    }
-    const dBeta = ev.beta - this.baseBeta;
-    const dGamma = ev.gamma - this.baseGamma;
-    let code = 9;
-    let label = "NEUTRAL";
-    if (Math.abs(dBeta) > 12 && Math.abs(dBeta) >= Math.abs(dGamma)) {
-      code = dBeta < 0 ? 1 : 2;
-      label = code === 1 ? "AVANZAR" : "ATRÁS";
-    } else if (Math.abs(dGamma) > 12) {
-      code = dGamma < 0 ? 3 : 4;
-      label = code === 3 ? "IZQ" : "DER";
-    }
-    this.onTelemetry?.({ dBeta: Math.round(dBeta), dGamma: Math.round(dGamma), label });
-    if (this.holding && code !== this.lastCode) {
-      this.lastCode = code;
-      this.onCommand({ modality: InputModality.GIROSCOPIO, code, origen: `TWIN_GIRO_${label}` });
-    }
-  }
+function getScreenAngle() {
+  if (typeof window === "undefined") return 0;
+  return Number(window.screen?.orientation?.angle ?? window.orientation ?? 0) || 0;
 }
 
 /**
- * 2) Adaptador de IA por Voz (conserva confirmación explícita obligatoria - Requisito 2.2 y 9.3)
- */
-export class TwinVoiceModality {
-  constructor({ getToken, onProposal, onStatus }) {
-    this.getToken = getToken;
-    this.onProposal = onProposal;
-    this.onStatus = onStatus;
-    this.pendingProposal = null;
-    this.rec = null;
-  }
-
-  startListening() {
-    const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Ctor) {
-      this.onStatus?.("Usa la caja de texto inferior (tu navegador no soporta Web Speech).");
-      return;
-    }
-    this.stopListening();
-    const rec = new Ctor();
-    rec.lang = "es-MX";
-    rec.continuous = false;
-    rec.interimResults = false;
-    rec.maxAlternatives = 3;
-    this.rec = rec;
-
-    rec.onstart = () => this.onStatus?.("Escuchando instrucción en español...");
-    rec.onresult = async (ev) => {
-      const text = (ev.results[0]?.[0]?.transcript || "").trim();
-      if (text) await this.interpretText(text);
-    };
-    rec.onerror = (ev) => this.onStatus?.(`Micrófono: ${ev.error}`);
-    rec.start();
-  }
-
-  stopListening() {
-    if (this.rec) {
-      try { this.rec.abort(); } catch {}
-      this.rec = null;
-    }
-  }
-
-  async interpretText(rawText) {
-    const text = String(rawText || "").trim();
-    if (!text) return;
-    this.onStatus?.(`Interpretando: "${text}"...`);
-
-    const clean = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    const hasNeg = /\b(no|nunca|jamas|sin|ni)\b/.test(clean);
-
-    // Intentar servicio IA real en servidor si hay sesión JWT; si no (DEMO sin sesión), propuesta local segura
-    const token = this.getToken?.() || "";
-    if (token) {
-      try {
-        const fd = new FormData();
-        fd.append("proveedor", "gemini");
-        fd.append("texto_prueba", text);
-        const res = await fetch(AI_INTERPRET_URL, {
-          method: "POST",
-          headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
-          body: fd,
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const code = data.valido ? resolveCommandCode(data.codigo) : null;
-          this.pendingProposal = code ? { valido: true, transcripcion: data.transcripcion || text, codigo: data.codigo, code, duracion_ms: data.duracion_ms || 700, proveedor: data.proveedor || "gemini" } : null;
-          this.onProposal?.(this.pendingProposal, data.motivo || (code ? "Propuesta IA lista para confirmar" : "Rechazada por IA"));
-          return;
-        }
-      } catch {
-        // fallback local DEMO
-      }
-    }
-
-    if (hasNeg) {
-      this.pendingProposal = null;
-      this.onProposal?.(null, "Rechazada: negación detectada.");
-      return;
-    }
-
-    const rules = [
-      [/\b(detente|para|alto|stop)\b/, "DETENER", 9, 0],
-      [/\b(avanza|adelante)\b/, "AVANZAR", 1, 800],
-      [/\b(retrocede|atras|reversa)\b/, "RETROCEDER", 2, 800],
-      [/\b(izquierda)\b/, "GIRAR_IZQUIERDA", 3, 750],
-      [/\b(derecha)\b/, "GIRAR_DERECHA", 4, 750],
-      [/\b(sube|subir|arriba)\b/, "SUBIR", 5, 800],
-      [/\b(baja|bajar|abajo)\b/, "BAJAR", 6, 800],
-      [/\b(luz|luces)\b/, "LUZ", 7, 700],
-      [/\b(graba|grabar)\b/, "GRABAR_SECUENCIA", 8, 700],
-    ];
-    for (const [rx, codigo, code, dur] of rules) {
-      if (rx.test(clean)) {
-        this.pendingProposal = { valido: true, transcripcion: text, codigo, code, duracion_ms: dur, proveedor: "local-demo" };
-        this.onProposal?.(this.pendingProposal, "Propuesta lista: requiere confirmación explícita.");
-        return;
-      }
-    }
-    this.pendingProposal = null;
-    this.onProposal?.(null, "Frase ambigua o fuera del catálogo.");
-  }
-
-  consumePendingProposal() {
-    const prop = this.pendingProposal;
-    this.pendingProposal = null;
-    return prop;
-  }
-
-  clearPendingProposal() {
-    this.pendingProposal = null;
-  }
-}
-
-/**
- * 3) Adaptador de Visión por Computadora (Webcam + detección de dedos MediaPipe Tasks Vision)
+ * 1) Adaptador Completo de Visión por Computadora (Práctica 5.1 -> 21 landmarks, 2 manos, Canvas)
  */
 export class TwinCvModality {
-  constructor({ videoEl, onCommand, onStatus }) {
+  constructor({ videoEl, canvasEl, stageEl, onCommand, onStatus, onGestureHighlight }) {
     this.videoEl = videoEl;
+    this.canvasEl = canvasEl;
+    this.stageEl = stageEl;
     this.onCommand = onCommand;
     this.onStatus = onStatus;
+    this.onGestureHighlight = onGestureHighlight;
+
     this.active = false;
+    this.mirrored = true;
+    this.calibration = null;
     this.stream = null;
     this.landmarker = null;
     this.rafId = null;
-    this.lastCode = 9;
-    this.candidateCode = 9;
+    this.lastVideoTime = -1;
+    this.lastTimestampMs = 0;
+    this.lastHands = [];
+
+    this.confirmMs = 250;
+    this.lossMs = 200;
+    this.lastCommittedGesture = "DETENER";
+    this.candidateGesture = "DETENER";
     this.candidateSince = 0;
+    this.noHandSince = 0;
+  }
+
+  setMirrored(mirrored) {
+    this.mirrored = Boolean(mirrored);
+    this.stageEl?.classList.toggle("mirrored", this.mirrored);
+  }
+
+  calibrate() {
+    if (!this.lastHands || this.lastHands.length === 0) {
+      this.onStatus?.("Muestra tu mano abierta frente a la cámara para calibrar.");
+      return null;
+    }
+    this.calibration = buildNeutralCalibration(this.lastHands, this.mirrored);
+    this.onStatus?.(`Calibrado (inclinación base: ${this.calibration.neutralTiltDeg}°).`);
+    return this.calibration;
   }
 
   async start() {
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error("Cámara no disponible en este navegador.");
     }
-    this.onStatus?.("Cargando cámara y MediaPipe Hands...");
-    this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 320, height: 240 }, audio: false });
+    this.onStatus?.("Iniciando cámara y MediaPipe Hand Landmarker (21 puntos, 2 manos)...");
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false,
+    });
     this.videoEl.srcObject = this.stream;
     await this.videoEl.play();
 
-    const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
-    const fileset = await vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-    this.landmarker = await vision.HandLandmarker.createFromOptions(fileset, {
-      baseOptions: {
-        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
-      },
-      runningMode: "VIDEO",
-      numHands: 1,
-    });
+    if (this.canvasEl) {
+      this.canvasEl.width = this.videoEl.videoWidth || 640;
+      this.canvasEl.height = this.videoEl.videoHeight || 480;
+    }
+
+    if (!this.landmarker) {
+      const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+      const fileset = await vision.FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+      try {
+        this.landmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath:
+              "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+            delegate: "GPU",
+          },
+          runningMode: "VIDEO",
+          numHands: 2,
+          minHandDetectionConfidence: 0.55,
+          minHandPresenceConfidence: 0.55,
+          minTrackingConfidence: 0.55,
+        });
+      } catch {
+        // Fallback CPU si GPU WebGL no está disponible
+        this.landmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath:
+              "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+          },
+          runningMode: "VIDEO",
+          numHands: 2,
+          minHandDetectionConfidence: 0.55,
+          minHandPresenceConfidence: 0.55,
+          minTrackingConfidence: 0.55,
+        });
+      }
+    }
 
     this.active = true;
-    this.onStatus?.("Cámara CV activa: 1 dedo=Avanzar, 2=Atrás, 3=Izq, 4=Der, 5=Subir, Puño=Detener");
+    this.lastVideoTime = -1;
+    this.lastCommittedGesture = "DETENER";
+    this.candidateGesture = "DETENER";
+    this.candidateSince = performance.now();
+    this.noHandSince = 0;
+    this.setMirrored(this.mirrored);
+    this.onStatus?.("Cámara CV activa (21 landmarks · 2 manos). Mira la guía de manos abajo.");
     this._tick();
   }
 
@@ -246,48 +168,597 @@ export class TwinCvModality {
       this.stream = null;
     }
     if (this.videoEl) this.videoEl.srcObject = null;
-    this.lastCode = 9;
+    if (this.canvasEl) {
+      const ctx = this.canvasEl.getContext("2d");
+      ctx?.clearRect(0, 0, this.canvasEl.width, this.canvasEl.height);
+    }
+    this.lastHands = [];
+    this.lastCommittedGesture = "DETENER";
+    this.onGestureHighlight?.(null);
   }
 
-  _countExtendedFingers(lm) {
-    let count = 0;
-    // Índice, medio, anular, meñique (tip.y < pip.y)
-    const pairs = [[8, 6], [12, 10], [16, 14], [20, 18]];
-    for (const [tip, pip] of pairs) {
-      if (lm[tip].y < lm[pip].y - 0.02) count += 1;
+  _drawLandmarks(hands) {
+    if (!this.canvasEl) return;
+    const ctx = this.canvasEl.getContext("2d");
+    if (!ctx) return;
+
+    if (
+      this.videoEl.videoWidth > 0 &&
+      (this.canvasEl.width !== this.videoEl.videoWidth || this.canvasEl.height !== this.videoEl.videoHeight)
+    ) {
+      this.canvasEl.width = this.videoEl.videoWidth;
+      this.canvasEl.height = this.videoEl.videoHeight;
     }
-    // Pulgar
-    if (Math.abs(lm[4].x - lm[2].x) > 0.055) count += 1;
-    return count;
+
+    const w = this.canvasEl.width;
+    const h = this.canvasEl.height;
+    ctx.clearRect(0, 0, w, h);
+    if (!hands || hands.length === 0) return;
+
+    hands.forEach((hand) => {
+      const pts = hand.landmarks;
+      if (!pts || pts.length < 21) return;
+
+      const visualSide = this.mirrored
+        ? hand.handedness === "Left"
+          ? "Right"
+          : hand.handedness === "Right"
+          ? "Left"
+          : "Unknown"
+        : hand.handedness;
+
+      const isLeft = visualSide === "Left";
+      const lineColor = isLeft ? "#38bdf8" : "#f59e0b";
+      const dotColor = isLeft ? "#22c55e" : "#fbbf24";
+
+      // 1. Conexiones anatómicas
+      ctx.strokeStyle = lineColor;
+      ctx.lineWidth = Math.max(2, w / 220);
+      ctx.beginPath();
+      for (const [a, b] of HAND_CONNECTIONS) {
+        ctx.moveTo(pts[a].x * w, pts[a].y * h);
+        ctx.lineTo(pts[b].x * w, pts[b].y * h);
+      }
+      ctx.stroke();
+
+      // 2. Vector 0 -> 9 destacado
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = Math.max(2.5, w / 190);
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x * w, pts[0].y * h);
+      ctx.lineTo(pts[9].x * w, pts[9].y * h);
+      ctx.stroke();
+
+      // 3. Los 21 puntos
+      const radius = Math.max(3, w / 160);
+      for (let i = 0; i < 21; i++) {
+        const p = pts[i];
+        ctx.beginPath();
+        ctx.arc(
+          p.x * w,
+          p.y * h,
+          i === 0 || i === 4 || i === 8 || i === 9 ? radius * 1.45 : radius,
+          0,
+          Math.PI * 2
+        );
+        ctx.fillStyle = i === 0 || i === 9 ? "#ffffff" : i === 4 || i === 8 ? "#f43f5e" : dotColor;
+        ctx.fill();
+        ctx.strokeStyle = "#020617";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    });
+  }
+
+  _emitGesture(gesture, reason) {
+    const code = GESTURE_TO_CODE[gesture] ?? 9;
+    this.lastCommittedGesture = gesture;
+    this.onGestureHighlight?.(gesture);
+    this.onStatus?.(`${gesture} (#${code}) · ${reason}`);
+    this.onCommand?.({
+      modality: InputModality.CV_CAMARA,
+      code,
+      origen: `TWIN_CV_${gesture}`,
+    });
   }
 
   _tick() {
     if (!this.active) return;
     this.rafId = requestAnimationFrame(() => this._tick());
-    if (!this.landmarker || this.videoEl.readyState < 2) return;
+    if (!this.landmarker || !this.videoEl || this.videoEl.readyState < 2) return;
+    if (this.videoEl.currentTime === this.lastVideoTime) return;
+    this.lastVideoTime = this.videoEl.currentTime;
 
     const now = performance.now();
-    const res = this.landmarker.detectForVideo(this.videoEl, now);
-    let code = 9;
-    let label = "DETENER";
+    const monotonicMs = Math.max(Math.round(now), this.lastTimestampMs + 1);
+    this.lastTimestampMs = monotonicMs;
 
-    if (res.landmarks?.length > 0) {
-      const fingers = this._countExtendedFingers(res.landmarks[0]);
-      if (fingers === 0) { code = 9; label = "DETENER (Puño)"; }
-      else if (fingers === 1) { code = 1; label = "AVANZAR (1 dedo)"; }
-      else if (fingers === 2) { code = 2; label = "ATRÁS (2 dedos)"; }
-      else if (fingers === 3) { code = 3; label = "IZQ (3 dedos)"; }
-      else if (fingers === 4) { code = 4; label = "DER (4 dedos)"; }
-      else if (fingers >= 5) { code = 5; label = "SUBIR (5 dedos)"; }
+    const raw = this.landmarker.detectForVideo(this.videoEl, monotonicMs);
+    const landmarksList = raw?.landmarks || [];
+    const handednessList = raw?.handednesses || [];
+
+    const hands = landmarksList.map((landmarks, idx) => {
+      const cat = handednessList[idx]?.[0];
+      return {
+        landmarks,
+        handedness: cat?.categoryName || "Unknown",
+        handednessScore: Number(cat?.score ?? 0),
+      };
+    });
+
+    this.lastHands = hands;
+    this._drawLandmarks(hands);
+
+    const evalRes = evaluateHandsGesture(
+      hands,
+      this.calibration,
+      { mirrored: this.mirrored, tiltDeadzoneDeg: 18, tiltHysteresisDeg: 4 },
+      this.lastCommittedGesture
+    );
+
+    // 1. Parada inmediata (ambos puños o conflicto simultáneo)
+    if (evalRes.immediateStop) {
+      this.noHandSince = 0;
+      if (this.lastCommittedGesture !== "DETENER") {
+        this._emitGesture("DETENER", evalRes.reason);
+      } else {
+        this.onGestureHighlight?.("DETENER");
+        this.onStatus?.(evalRes.reason);
+      }
+      return;
     }
 
-    if (code !== this.candidateCode) {
-      this.candidateCode = code;
+    // 2. Pérdida de manos -> DETENER automático tras lossMs (200 ms)
+    if (evalRes.gesture === "NO_HAND") {
+      if (!this.noHandSince) this.noHandSince = now;
+      if (now - this.noHandSince >= this.lossMs && this.lastCommittedGesture !== "DETENER") {
+        this._emitGesture("DETENER", "Sin manos detectadas (seguridad)");
+      }
+      this.onGestureHighlight?.(null);
+      return;
+    }
+    this.noHandSince = 0;
+
+    // 3. Ambiguo o neutral -> no disparar comandos falsos
+    if (evalRes.gesture === "AMBIGUOUS" || evalRes.gesture === "NEUTRAL") {
+      this.candidateGesture = evalRes.gesture;
       this.candidateSince = now;
-    } else if (now - this.candidateSince >= 250 && code !== this.lastCode) {
-      this.lastCode = code;
-      this.onStatus?.(`Gesto estable: ${label}`);
-      this.onCommand({ modality: InputModality.CV_CAMARA, code, origen: `TWIN_CV_${code}` });
+      this.onStatus?.(`${evalRes.reason}`);
+      this.onGestureHighlight?.(null);
+      return;
     }
+
+    // 4. Estabilidad temporal (250 ms) antes de emitir transición
+    if (evalRes.gesture !== this.candidateGesture) {
+      this.candidateGesture = evalRes.gesture;
+      this.candidateSince = now;
+      this.onStatus?.(`Detectando ${evalRes.gesture}... (${evalRes.reason})`);
+      return;
+    }
+
+    if (now - this.candidateSince >= this.confirmMs && evalRes.gesture !== this.lastCommittedGesture) {
+      this._emitGesture(evalRes.gesture, evalRes.reason);
+    } else if (evalRes.gesture === this.lastCommittedGesture) {
+      this.onGestureHighlight?.(evalRes.gesture);
+    }
+  }
+}
+
+/**
+ * 2) Adaptador Completo de Giroscopio y Acelerómetro (Práctica 5.2 -> EMA + circular alpha + sacudida vertical)
+ */
+export class TwinGyroModality {
+  constructor({ onCommand, onTelemetry, onGestureHighlight }) {
+    this.onCommand = onCommand;
+    this.onTelemetry = onTelemetry;
+    this.onGestureHighlight = onGestureHighlight;
+
+    this.active = false;
+    this.holding = false;
+    this.filter = new OrientationFilter(0.35);
+    this.shake = new ShakeDetector({ thresholdMs2: 4.0 });
+    this.calibration = null;
+    this.lastFiltered = null;
+    this.lastGesture = "NEUTRAL";
+    this.lastCode = 9;
+
+    this._onOriBound = this._onOrientation.bind(this);
+    this._onMotBound = this._onMotion.bind(this);
+  }
+
+  async start() {
+    if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+      const res = await DeviceOrientationEvent.requestPermission();
+      if (res !== "granted") throw new Error("Permiso de giroscopio denegado.");
+    }
+    if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+      try {
+        await DeviceMotionEvent.requestPermission();
+      } catch {
+        // Si se deniega motion, orientación sigue funcionando
+      }
+    }
+    this.filter.reset();
+    this.shake.reset();
+    this.calibration = null;
+    this.lastFiltered = null;
+    this.lastGesture = "NEUTRAL";
+    this.lastCode = 9;
+    this.active = true;
+    window.addEventListener("deviceorientation", this._onOriBound, true);
+    window.addEventListener("devicemotion", this._onMotBound, true);
+  }
+
+  stop() {
+    this.active = false;
+    this.holding = false;
+    this.lastGesture = "NEUTRAL";
+    this.lastCode = 9;
+    window.removeEventListener("deviceorientation", this._onOriBound, true);
+    window.removeEventListener("devicemotion", this._onMotBound, true);
+    this.onGestureHighlight?.(null);
+  }
+
+  calibrate() {
+    if (this.lastFiltered) {
+      this.calibration = {
+        alpha: this.lastFiltered.alpha,
+        beta: this.lastFiltered.beta,
+        gamma: this.lastFiltered.gamma,
+        calibratedAt: Date.now(),
+      };
+    } else {
+      this.calibration = null;
+    }
+  }
+
+  setHolding(isHolding) {
+    this.holding = Boolean(isHolding);
+    if (!this.holding) {
+      if (this.lastCode !== 9) {
+        this.lastCode = 9;
+        this.lastGesture = "DETENER";
+        this.onGestureHighlight?.("DETENER");
+        this.onCommand?.({ modality: InputModality.GIROSCOPIO, code: 9, origen: "TWIN_GIRO_SOLTAR" });
+      }
+    } else if (this.lastFiltered && !this.calibration) {
+      this.calibrate();
+    }
+  }
+
+  triggerSimulatedShake(direction) {
+    const gesture = direction === "UP" ? "SUBIR" : "BAJAR";
+    const code = direction === "UP" ? 5 : 6;
+    this.onGestureHighlight?.(gesture);
+    this.onCommand?.({ modality: InputModality.GIROSCOPIO, code, origen: `TWIN_GIRO_SACUDIDA_${gesture}` });
+  }
+
+  _onOrientation(ev) {
+    if (!this.active) return;
+    const raw = {
+      valid: Number.isFinite(ev.beta) && Number.isFinite(ev.gamma),
+      alpha: Number.isFinite(ev.alpha) ? ev.alpha : 0,
+      beta: ev.beta,
+      gamma: ev.gamma,
+      screenAngle: getScreenAngle(),
+      timestampMs: performance.now(),
+    };
+    const filtered = this.filter.update(raw);
+    if (!filtered.valid) return;
+    this.lastFiltered = filtered;
+
+    if (!this.calibration) {
+      this.calibration = buildOrientationCalibration(raw);
+    }
+
+    const nowMs = filtered.timestampMs;
+    if (this.shake.isSuspendingOrientation(nowMs)) return;
+
+    const res = evaluateOrientation(
+      filtered,
+      this.calibration,
+      { trackDeadzoneDeg: 10, cabinDeadzoneDeg: 15, hysteresisDeg: 3 },
+      this.lastGesture
+    );
+
+    const gesture = res.gesture === "CONFLICT" || res.gesture === "INVALID" ? "DETENER" : res.gesture;
+    const code = gesture === "NEUTRAL" ? 9 : GESTURE_TO_CODE[gesture] ?? 9;
+
+    this.onTelemetry?.({
+      dBeta: Math.round(res.relBeta),
+      dGamma: Math.round(res.relGamma),
+      dAlpha: Math.round(res.relAlpha),
+      label: gesture,
+      holding: this.holding,
+    });
+
+    if (this.holding) {
+      this.onGestureHighlight?.(gesture === "NEUTRAL" ? "DETENER" : gesture);
+      if (code !== this.lastCode) {
+        this.lastCode = code;
+        this.lastGesture = gesture;
+        this.onCommand?.({
+          modality: InputModality.GIROSCOPIO,
+          code,
+          origen: `TWIN_GIRO_${gesture}`,
+        });
+      }
+    }
+  }
+
+  _onMotion(ev) {
+    if (!this.active || !this.holding || !this.lastFiltered) return;
+    const acc = ev.acceleration;
+    const hasLinear = acc && Number.isFinite(acc.x) && Number.isFinite(acc.y) && Number.isFinite(acc.z);
+    if (!hasLinear) return;
+
+    const shakeRes = this.shake.update({
+      linear: { x: acc.x, y: acc.y, z: acc.z },
+      orientation: this.lastFiltered,
+      shakeReliable: true,
+      timestampMs: performance.now(),
+    });
+
+    if (shakeRes.detected) {
+      const code = GESTURE_TO_CODE[shakeRes.gesture] ?? 9;
+      this.lastCode = code;
+      this.lastGesture = shakeRes.gesture;
+      this.onGestureHighlight?.(shakeRes.gesture);
+      this.onTelemetry?.({
+        dBeta: 0,
+        dGamma: 0,
+        dAlpha: 0,
+        label: `${shakeRes.gesture} (Sacudida)`,
+        holding: true,
+      });
+      this.onCommand?.({
+        modality: InputModality.GIROSCOPIO,
+        code,
+        origen: `TWIN_GIRO_SHAKE_${shakeRes.gesture}`,
+      });
+    }
+  }
+}
+
+/**
+ * 3) Adaptador Completo de IA por Voz (Práctica 5.3 -> Web Speech rápido + Escucha Continua + Gemini/Groq)
+ * Conserva confirmación explícita por defecto para cumplir 5.4 (con switch opcional de envío directo).
+ */
+export class TwinVoiceModality {
+  constructor({ getToken, onProposal, onDirectCommand, onStatus, onListeningChange, onCommandHighlight }) {
+    this.getToken = getToken;
+    this.onProposal = onProposal;
+    this.onDirectCommand = onDirectCommand;
+    this.onStatus = onStatus;
+    this.onListeningChange = onListeningChange;
+    this.onCommandHighlight = onCommandHighlight;
+
+    this.pendingProposal = null;
+    this.provider = "gemini";
+    this.directSend = false; // En 5.4 confirmación explícita obligatoria por defecto
+    this.continuousMode = false;
+    this.isListening = false;
+    this.rec = null;
+  }
+
+  setProvider(provider) {
+    this.provider = provider === "groq" ? "groq" : "gemini";
+  }
+
+  setDirectSend(enabled) {
+    this.directSend = Boolean(enabled);
+  }
+
+  startListening(continuous = false) {
+    const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Ctor) {
+      this.onStatus?.("Usa la caja de texto o toca las tarjetas de abajo (navegador sin Web Speech).");
+      return;
+    }
+    this.stopListening();
+    this.continuousMode = Boolean(continuous);
+
+    const rec = new Ctor();
+    rec.lang = "es-MX";
+    rec.continuous = this.continuousMode;
+    rec.interimResults = false;
+    rec.maxAlternatives = 3;
+    this.rec = rec;
+
+    rec.onstart = () => {
+      this.isListening = true;
+      this.onListeningChange?.(true, this.continuousMode);
+      this.onStatus?.(
+        this.continuousMode
+          ? "Escucha continua activa... di órdenes claras (ej. avanza, izquierda, sube, detente)."
+          : "Escuchando 1 instrucción en español..."
+      );
+    };
+
+    rec.onresult = async (ev) => {
+      const lastResult = ev.results[ev.results.length - 1];
+      if (!lastResult) return;
+      // Evaluar las 3 alternativas de SpeechRecognition para resistir ruido ambiental (como en 5.3)
+      const alternatives = [];
+      for (let i = 0; i < lastResult.length; i++) {
+        const t = (lastResult[i]?.transcript || "").trim();
+        if (t) alternatives.push(t);
+      }
+      if (alternatives.length === 0) return;
+
+      const fastMatch = this._matchAlternativesFast(alternatives);
+      if (fastMatch) {
+        await this._deliverProposal(fastMatch);
+      } else {
+        await this.interpretText(alternatives[0]);
+      }
+    };
+
+    rec.onerror = (ev) => {
+      if (ev.error === "no-speech" && this.continuousMode) return;
+      this.onStatus?.(`Micrófono: ${ev.error}`);
+    };
+
+    rec.onend = () => {
+      if (this.continuousMode && this.rec === rec) {
+        try {
+          rec.start();
+          return;
+        } catch {
+          // fall through
+        }
+      }
+      this.isListening = false;
+      this.onListeningChange?.(false, false);
+    };
+
+    rec.start();
+  }
+
+  stopListening() {
+    this.continuousMode = false;
+    this.isListening = false;
+    if (this.rec) {
+      const prev = this.rec;
+      this.rec = null;
+      try {
+        prev.abort();
+      } catch {
+        // ignore
+      }
+    }
+    this.onListeningChange?.(false, false);
+  }
+
+  _matchAlternativesFast(alternatives) {
+    for (const raw of alternatives) {
+      const parsed = this._localParse(raw);
+      if (parsed && parsed.valido) return parsed;
+    }
+    return null;
+  }
+
+  _localParse(rawText) {
+    const text = String(rawText || "").trim();
+    const clean = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+    // Seguridad IA: rechazar negaciones
+    if (/\b(no|nunca|jamas|sin|ni|tampoco)\b/.test(clean)) {
+      return { valido: false, motivo: `Rechazada por seguridad (negación): "${text}"` };
+    }
+
+    const rules = [
+      [/\b(detente|deten|detener|para|parar|alto|stop|frena|quieto)\b/, "DETENER", 9, 0],
+      [/\b(avanza|avanzar|adelante|frente|enfrente|camina)\b/, "AVANZAR", 1, 900],
+      [/\b(retrocede|retroceder|atras|reversa|regresa)\b/, "RETROCEDER", 2, 900],
+      [/\b(izquierda|izq)\b/, "GIRAR_IZQUIERDA", 3, 800],
+      [/\b(derecha|der)\b/, "GIRAR_DERECHA", 4, 800],
+      [/\b(sube|subir|arriba|levanta|elevar|izar)\b/, "SUBIR", 5, 850],
+      [/\b(baja|bajar|abajo|descender|soltar)\b/, "BAJAR", 6, 850],
+      [/\b(luz|luces|faro|faros|enciende|prende)\b/, "LUCES", 7, 700],
+      [/\b(graba|grabar|secuencia|reproduce|reproducir)\b/, "GRABAR_SECUENCIA", 8, 700],
+    ];
+
+    const matches = [];
+    for (const [rx, codigo, code, dur] of rules) {
+      if (rx.test(clean)) matches.push({ codigo, code, dur });
+    }
+
+    // Seguridad IA: rechazar órdenes múltiples contradictorias
+    if (matches.length > 1) {
+      return {
+        valido: false,
+        motivo: `Rechazada: orden doble/ambigua (${matches.map((m) => m.codigo).join(" + ")})`,
+      };
+    }
+
+    if (matches.length === 1) {
+      const m = matches[0];
+      return {
+        valido: true,
+        transcripcion: text,
+        codigo: m.codigo,
+        code: m.code,
+        duracion_ms: m.dur,
+        proveedor: "voz-rapida",
+      };
+    }
+    return null;
+  }
+
+  async _deliverProposal(prop) {
+    this.onCommandHighlight?.(prop.codigo);
+    if (this.directSend) {
+      this.pendingProposal = null;
+      this.onProposal?.(prop, `Envío directo ejecutado: ${prop.codigo} (#${prop.code})`);
+      await this.onDirectCommand?.(prop);
+      return;
+    }
+    this.pendingProposal = prop;
+    this.onProposal?.(prop, "Propuesta lista: presiona Confirmar para ejecutar.");
+  }
+
+  async interpretText(rawText) {
+    const text = String(rawText || "").trim();
+    if (!text) return;
+    this.onStatus?.(`Interpretando (${this.provider}): "${text}"...`);
+
+    // 1. Intentar IA remota real (Gemini o Groq en servidor) si hay sesión JWT
+    const token = this.getToken?.() || "";
+    if (token) {
+      try {
+        const fd = new FormData();
+        fd.append("proveedor", this.provider);
+        fd.append("texto_prueba", text);
+        const res = await fetch(AI_INTERPRET_URL, {
+          method: "POST",
+          headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+          body: fd,
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const code = data.valido ? resolveCommandCode(data.codigo) : null;
+          if (code) {
+            const prop = {
+              valido: true,
+              transcripcion: data.transcripcion || text,
+              codigo: data.codigo,
+              code,
+              duracion_ms: data.duracion_ms || 750,
+              proveedor: data.proveedor || this.provider,
+            };
+            await this._deliverProposal(prop);
+            return;
+          }
+          this.pendingProposal = null;
+          this.onCommandHighlight?.(null);
+          this.onProposal?.(null, data.motivo || "Rechazada por IA.");
+          return;
+        }
+      } catch {
+        // Fallback local limpio si el servicio IA no responde
+      }
+    }
+
+    // 2. Parser local seguro (DEMO o respaldo sin token)
+    const local = this._localParse(text);
+    if (local && local.valido) {
+      await this._deliverProposal(local);
+      return;
+    }
+    this.pendingProposal = null;
+    this.onCommandHighlight?.(null);
+    this.onProposal?.(null, local?.motivo || `Frase ambigua o fuera del catálogo: "${text}"`);
+  }
+
+  consumePendingProposal() {
+    const prop = this.pendingProposal;
+    this.pendingProposal = null;
+    return prop;
+  }
+
+  clearPendingProposal() {
+    this.pendingProposal = null;
+    this.onCommandHighlight?.(null);
   }
 }

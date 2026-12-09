@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="es" data-bs-theme="dark">
 <head>
   <meta charset="UTF-8" />
@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
   
   <!-- Estilos propios -->
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261209a" />
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261209e" />
 </head>
 <body>
 
@@ -269,41 +269,63 @@
               </div>
             </div>
 
-            <!-- Panel 2: Cámara CV -->
+            <!-- Panel 2: Cámara CV (Lógica completa 5.1: 21 Landmarks + 2 manos + Espejo + Calibración) -->
             <div id="twinPanelCv" class="d-none">
-              <video id="twinCvVideo" class="w-100 rounded border border-secondary mb-2 bg-black" style="max-height:150px; object-fit:cover; transform:scaleX(-1);" playsinline muted></video>
-              <div class="d-flex gap-2 mb-2">
-                <button id="btnTwinCvStart" type="button" class="btn btn-sm btn-primary flex-grow-1"><i class="bi bi-camera-video me-1"></i>Activar Cámara</button>
-                <button id="btnTwinCvStop" type="button" class="btn btn-sm btn-outline-secondary">Apagar</button>
+              <div id="twinCvStage" class="twin-cv-stage mirrored mb-2">
+                <video id="twinCvVideo" playsinline muted></video>
+                <canvas id="twinCvCanvas"></canvas>
               </div>
-              <small id="twinCvStatus" class="text-secondary d-block">1 dedo=Avanzar · 2=Atrás · 3=Izq · 4=Der · 5=Subir · Puño=Detener</small>
+              <div class="row g-1 mb-2">
+                <div class="col-6"><button id="btnTwinCvStart" type="button" class="btn btn-sm btn-primary w-100"><i class="bi bi-camera-video me-1"></i>Iniciar</button></div>
+                <div class="col-6"><button id="btnTwinCvStop" type="button" class="btn btn-sm btn-outline-secondary w-100"><i class="bi bi-camera-video-off me-1"></i>Apagar</button></div>
+                <div class="col-6"><button id="btnTwinCvCal" type="button" class="btn btn-sm btn-outline-warning w-100"><i class="bi bi-crosshair me-1"></i>Calibrar</button></div>
+                <div class="col-6"><button id="btnTwinCvMirror" type="button" class="btn btn-sm btn-outline-info w-100" aria-pressed="true"><i class="bi bi-symmetry-vertical me-1"></i>Espejo: Sí</button></div>
+              </div>
+              <small id="twinCvStatus" class="text-secondary d-block">Presiona Iniciar para ver los 21 puntos de tus manos y sigue la guía de abajo.</small>
             </div>
 
-            <!-- Panel 3: Giroscopio -->
+            <!-- Panel 3: Giroscopio (Lógica completa 5.2: EMA + Alpha circular + Sacudida vertical) -->
             <div id="twinPanelGyro" class="d-none">
               <div class="d-flex gap-2 mb-2">
                 <button id="btnTwinGyroStart" type="button" class="btn btn-sm btn-primary flex-grow-1"><i class="bi bi-phone-vibrate me-1"></i>Activar Sensores</button>
-                <button id="btnTwinGyroCal" type="button" class="btn btn-sm btn-outline-warning">Calibrar</button>
+                <button id="btnTwinGyroCal" type="button" class="btn btn-sm btn-outline-warning"><i class="bi bi-crosshair me-1"></i>Calibrar</button>
               </div>
-              <button id="btnTwinGyroHold" type="button" class="btn btn-outline-success w-100 fw-bold py-2 mb-2" style="touch-action:none;">
+              <button id="btnTwinGyroHold" type="button" class="btn btn-outline-success w-100 fw-bold twin-gyro-hold-btn mb-2">
                 MANTÉN PRESIONADO PARA MOVER
               </button>
-              <small id="twinGyroStatus" class="text-secondary d-block">Inclina el teléfono manteniendo presionado.</small>
+              <div class="row g-1 mb-2">
+                <div class="col-6"><button id="btnTwinGyroShakeUp" type="button" class="btn btn-sm btn-outline-info w-100"><i class="bi bi-arrow-up-circle me-1"></i>Subir (5)</button></div>
+                <div class="col-6"><button id="btnTwinGyroShakeDown" type="button" class="btn btn-sm btn-outline-info w-100"><i class="bi bi-arrow-down-circle me-1"></i>Bajar (6)</button></div>
+                <div class="col-6"><button type="button" class="btn btn-sm btn-outline-warning w-100" data-twin-cmd="7"><i class="bi bi-lightbulb me-1"></i>Luces (7)</button></div>
+                <div class="col-6"><button type="button" class="btn btn-sm btn-outline-success w-100" data-twin-cmd="8"><i class="bi bi-record-circle me-1"></i>Grabar (8)</button></div>
+              </div>
+              <small id="twinGyroStatus" class="text-secondary d-block">Inclina el teléfono o sacude arriba/abajo manteniendo presionado. Mira los dibujitos abajo.</small>
             </div>
 
-            <!-- Panel 4: Voz IA (con confirmación explícita obligatoria) -->
+            <!-- Panel 4: Voz IA (Lógica completa 5.3 + confirmación explícita 5.4) -->
             <div id="twinPanelVoice" class="d-none">
-              <div class="d-flex gap-2 mb-2">
-                <button id="btnTwinVoiceListen" type="button" class="btn btn-sm btn-primary w-100"><i class="bi bi-mic-fill me-1"></i>Hablar instrucción</button>
+              <div class="row g-1 mb-2">
+                <div class="col-6"><button id="btnTwinVoiceListen" type="button" class="btn btn-sm btn-primary w-100"><i class="bi bi-mic-fill me-1"></i>Hablar (1 orden)</button></div>
+                <div class="col-6"><button id="btnTwinVoiceContinuous" type="button" class="btn btn-sm btn-outline-info w-100"><i class="bi bi-broadcast me-1"></i>Escucha Continua</button></div>
+              </div>
+              <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                <select id="selectTwinVoiceProvider" class="form-select form-select-sm bg-dark text-white border-secondary" style="max-width:165px;" aria-label="Proveedor IA">
+                  <option value="gemini">Google Gemini</option>
+                  <option value="groq">Groq (Llama/Whisper)</option>
+                </select>
+                <div class="form-check form-switch mb-0">
+                  <input class="form-check-input" type="checkbox" role="switch" id="chkTwinVoiceDirect" />
+                  <label class="form-check-label small text-secondary" for="chkTwinVoiceDirect">Directo</label>
+                </div>
               </div>
               <div class="input-group input-group-sm mb-2">
                 <input id="inputTwinVoiceText" type="text" class="form-control bg-dark text-white border-secondary" placeholder="Ej: avanza, sube, gira izquierda..." />
                 <button id="btnTwinVoiceInterpret" type="button" class="btn btn-warning text-dark fw-semibold">IA</button>
               </div>
-              <div id="twinVoiceProposalText" class="p-2 rounded bg-dark border border-info-subtle small text-info mb-2">Sin propuesta pendiente.</div>
+              <div id="twinVoiceProposalText" class="p-2 rounded bg-dark border border-info-subtle small text-info mb-2">Sin propuesta pendiente. Di una orden o toca una tarjeta abajo.</div>
               <div class="row g-2">
-                <div class="col-6"><button id="btnTwinVoiceConfirm" type="button" class="btn btn-sm btn-success w-100 fw-bold" disabled>Confirmar</button></div>
-                <div class="col-6"><button id="btnTwinVoiceReject" type="button" class="btn btn-sm btn-outline-danger w-100" disabled>Rechazar</button></div>
+                <div class="col-6"><button id="btnTwinVoiceConfirm" type="button" class="btn btn-sm btn-success w-100 fw-bold" disabled><i class="bi bi-check-circle me-1"></i>Confirmar</button></div>
+                <div class="col-6"><button id="btnTwinVoiceReject" type="button" class="btn btn-sm btn-outline-danger w-100" disabled><i class="bi bi-x-octagon me-1"></i>Rechazar</button></div>
               </div>
             </div>
           </section>
@@ -328,6 +350,328 @@
           </section>
         </div>
       </div>
+
+      <!-- ==================== GUÍA VISUAL DINÁMICA SEGÚN MODALIDAD ACTIVA ==================== -->
+      <!-- Guía 1: Joystick -->
+      <section id="twinGuideJoystick" class="glass-card p-3 mt-3" aria-label="Guía de comandos Joystick">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <h2 class="h6 fw-bold text-white mb-0"><i class="bi bi-controller text-info me-1"></i>Guía Rápida · Control por Joystick y Botones</h2>
+          <small class="text-secondary">Arrastra el joystick para mover orugas · Suelta para detener (#9)</small>
+        </div>
+        <div class="row g-2 small">
+          <div class="col-6 col-md-3"><div class="p-2 rounded bg-dark border border-secondary-subtle"><strong class="text-success">#1 AVANZAR</strong><div class="text-secondary">Joystick arriba</div></div></div>
+          <div class="col-6 col-md-3"><div class="p-2 rounded bg-dark border border-secondary-subtle"><strong class="text-info">#2 ATRÁS</strong><div class="text-secondary">Joystick abajo</div></div></div>
+          <div class="col-6 col-md-3"><div class="p-2 rounded bg-dark border border-secondary-subtle"><strong class="text-warning">#3 / #4 GIRAR</strong><div class="text-secondary">Joystick izq. / der.</div></div></div>
+          <div class="col-6 col-md-3"><div class="p-2 rounded bg-dark border border-secondary-subtle"><strong class="text-warning">#5–#8 GRÚA</strong><div class="text-secondary">Subir, Bajar, Luz, Grabar</div></div></div>
+        </div>
+      </section>
+
+      <!-- Guía 2: Cámara CV (9 dibujitos SVG de manos de 5.1, se iluminan al detectarlos) -->
+      <section id="twinGuideCv" class="glass-card p-3 mt-3 d-none" aria-label="Guía visual de gestos de manos">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <h2 class="h6 fw-bold text-white mb-0">
+            <i class="bi bi-hand-index-thumb text-info me-1"></i>Guía Visual de Gestos (21 Landmarks · 5.1) — Se ilumina al detectarlo
+          </h2>
+          <small class="text-secondary">Mano Izquierda (azul): traslación y luces · Mano Derecha (ámbar): pluma y grabar</small>
+        </div>
+        <div class="row g-2" id="twinCvGuideGrid">
+          <!-- 1. AVANZAR -->
+          <div class="col-12 col-sm-6 col-lg-4">
+            <div class="gesture-card d-flex align-items-center gap-3" data-twin-cv-gesture="AVANZAR">
+              <div class="gesture-svg-wrap">
+                <svg width="50" height="50" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <path d="M18 35V16a3 3 0 0 1 6 0v14m0-17a3 3 0 0 1 6 0v17m0-16a3 3 0 0 1 6 0v16m0-12a3 3 0 0 1 6 0v19c0 9-6 15-15 15h-3c-6 0-11-4-13-10l-4-10a3 3 0 0 1 5.5-2.4L18 35Z" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="rgba(56,189,248,0.14)" />
+                  <path d="M32 6l-4 4m4-4l4 4" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round" />
+                </svg>
+              </div>
+              <div>
+                <div class="d-flex align-items-center gap-1 mb-1"><span class="badge bg-info text-dark">Mano Izquierda</span><span class="badge bg-dark border border-secondary">#1</span></div>
+                <div class="fw-bold text-white small">AVANZAR</div>
+                <small class="text-secondary d-block">Palma abierta y recta (5 dedos arriba).</small>
+              </div>
+            </div>
+          </div>
+          <!-- 2. RETROCEDER -->
+          <div class="col-12 col-sm-6 col-lg-4">
+            <div class="gesture-card d-flex align-items-center gap-3" data-twin-cv-gesture="RETROCEDER">
+              <div class="gesture-svg-wrap">
+                <svg width="50" height="50" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <path d="M23 34L19 13a3 3 0 0 1 6-1l4 18 4-18a3 3 0 0 1 6 1l-4 21h4a3 3 0 0 1 3 3v6c0 8-5 13-13 13h-3c-7 0-12-5-12-12v-7a3 3 0 0 1 3-3h6Z" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="rgba(56,189,248,0.14)" />
+                  <circle cx="22" cy="12" r="2.3" fill="#22c55e" /><circle cx="36" cy="12" r="2.3" fill="#22c55e" />
+                </svg>
+              </div>
+              <div>
+                <div class="d-flex align-items-center gap-1 mb-1"><span class="badge bg-info text-dark">Mano Izquierda</span><span class="badge bg-dark border border-secondary">#2</span></div>
+                <div class="fw-bold text-white small">RETROCEDER</div>
+                <small class="text-secondary d-block">Señal V (índice + medio arriba).</small>
+              </div>
+            </div>
+          </div>
+          <!-- 3. GIRAR IZQUIERDA -->
+          <div class="col-12 col-sm-6 col-lg-4">
+            <div class="gesture-card d-flex align-items-center gap-3" data-twin-cv-gesture="GIRAR_IZQUIERDA">
+              <div class="gesture-svg-wrap">
+                <svg width="50" height="50" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <g transform="rotate(-28 32 38)">
+                    <path d="M20 35V17a2.8 2.8 0 0 1 5.6 0v13m0-16a2.8 2.8 0 0 1 5.6 0v16m0-15a2.8 2.8 0 0 1 5.6 0v15m0-11a2.8 2.8 0 0 1 5.6 0v18c0 8-5 13-13 13h-3c-5 0-9-3-11-8l-3-8a2.8 2.8 0 0 1 5-2.2L20 35Z" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="rgba(56,189,248,0.14)" />
+                  </g>
+                  <path d="M12 16H6m0 0l4-4m-4 4l4 4" stroke="#22c55e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <div>
+                <div class="d-flex align-items-center gap-1 mb-1"><span class="badge bg-info text-dark">Mano Izquierda</span><span class="badge bg-dark border border-secondary">#3</span></div>
+                <div class="fw-bold text-white small">GIRAR IZQUIERDA</div>
+                <small class="text-secondary d-block">Palma abierta inclinada a la izquierda.</small>
+              </div>
+            </div>
+          </div>
+          <!-- 4. GIRAR DERECHA -->
+          <div class="col-12 col-sm-6 col-lg-4">
+            <div class="gesture-card d-flex align-items-center gap-3" data-twin-cv-gesture="GIRAR_DERECHA">
+              <div class="gesture-svg-wrap">
+                <svg width="50" height="50" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <g transform="rotate(28 32 38)">
+                    <path d="M20 35V17a2.8 2.8 0 0 1 5.6 0v13m0-16a2.8 2.8 0 0 1 5.6 0v16m0-15a2.8 2.8 0 0 1 5.6 0v15m0-11a2.8 2.8 0 0 1 5.6 0v18c0 8-5 13-13 13h-3c-5 0-9-3-11-8l-3-8a2.8 2.8 0 0 1 5-2.2L20 35Z" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="rgba(56,189,248,0.14)" />
+                  </g>
+                  <path d="M52 16h6m0 0l-4-4m4 4l-4 4" stroke="#22c55e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <div>
+                <div class="d-flex align-items-center gap-1 mb-1"><span class="badge bg-info text-dark">Mano Izquierda</span><span class="badge bg-dark border border-secondary">#4</span></div>
+                <div class="fw-bold text-white small">GIRAR DERECHA</div>
+                <small class="text-secondary d-block">Palma abierta inclinada a la derecha.</small>
+              </div>
+            </div>
+          </div>
+          <!-- 5. SUBIR BRAZO -->
+          <div class="col-12 col-sm-6 col-lg-4">
+            <div class="gesture-card d-flex align-items-center gap-3" data-twin-cv-gesture="SUBIR_BRAZO">
+              <div class="gesture-svg-wrap">
+                <svg width="50" height="50" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <path d="M26 33V12a3.2 3.2 0 0 1 6.4 0v21h3.6a3 3 0 0 1 3 3v3h3a3 3 0 0 1 3 3v5c0 7-5 12-13 12h-4c-6 0-11-4-11-11V36a3 3 0 0 1 3-3h6Z" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="rgba(245,158,11,0.15)" />
+                  <circle cx="29.2" cy="11.5" r="2.6" fill="#22c55e" />
+                </svg>
+              </div>
+              <div>
+                <div class="d-flex align-items-center gap-1 mb-1"><span class="badge bg-warning text-dark">Mano Derecha</span><span class="badge bg-dark border border-secondary">#5</span></div>
+                <div class="fw-bold text-white small">SUBIR</div>
+                <small class="text-secondary d-block">Solo 1 dedo arriba (índice extendido).</small>
+              </div>
+            </div>
+          </div>
+          <!-- 6. BAJAR BRAZO -->
+          <div class="col-12 col-sm-6 col-lg-4">
+            <div class="gesture-card d-flex align-items-center gap-3" data-twin-cv-gesture="BAJAR_BRAZO">
+              <div class="gesture-svg-wrap">
+                <svg width="50" height="50" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <path d="M23 34L20 13a3 3 0 0 1 6-1l3 18 3-18a3 3 0 0 1 6 1l-3 21h4a3 3 0 0 1 3 3v6c0 8-5 13-13 13h-3c-7 0-12-5-12-12v-7a3 3 0 0 1 3-3h6Z" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="rgba(245,158,11,0.15)" />
+                  <circle cx="23" cy="12" r="2.3" fill="#22c55e" /><circle cx="35" cy="12" r="2.3" fill="#22c55e" />
+                </svg>
+              </div>
+              <div>
+                <div class="d-flex align-items-center gap-1 mb-1"><span class="badge bg-warning text-dark">Mano Derecha</span><span class="badge bg-dark border border-secondary">#6</span></div>
+                <div class="fw-bold text-white small">BAJAR</div>
+                <small class="text-secondary d-block">2 dedos arriba (índice + medio).</small>
+              </div>
+            </div>
+          </div>
+          <!-- 7. LUCES -->
+          <div class="col-12 col-sm-6 col-lg-4">
+            <div class="gesture-card d-flex align-items-center gap-3" data-twin-cv-gesture="LUCES">
+              <div class="gesture-svg-wrap">
+                <svg width="50" height="50" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <path d="M22 30V16a4 4 0 0 1 8 0v10h13a4 4 0 0 1 4 4.5l-2 15A6 6 0 0 1 39 51H23a5 5 0 0 1-5-5V34a4 4 0 0 1 4-4Z" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="rgba(56,189,248,0.16)" />
+                  <rect x="11" y="31" width="7" height="19" rx="2" stroke="#38bdf8" stroke-width="2.2" fill="rgba(56,189,248,0.2)" />
+                  <circle cx="26" cy="14" r="2.6" fill="#22c55e" />
+                </svg>
+              </div>
+              <div>
+                <div class="d-flex align-items-center gap-1 mb-1"><span class="badge bg-info text-dark">Mano Izquierda</span><span class="badge bg-dark border border-secondary">#7</span></div>
+                <div class="fw-bold text-white small">LUCES ON / OFF</div>
+                <small class="text-secondary d-block">Pulgar arriba (puño cerrado + pulgar levantado).</small>
+              </div>
+            </div>
+          </div>
+          <!-- 8. GRABAR SECUENCIA -->
+          <div class="col-12 col-sm-6 col-lg-4">
+            <div class="gesture-card d-flex align-items-center gap-3" data-twin-cv-gesture="GRABAR_SECUENCIA">
+              <div class="gesture-svg-wrap">
+                <svg width="50" height="50" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <path d="M20 34V16a2.8 2.8 0 0 1 5.6 0v16m0-19a2.8 2.8 0 0 1 5.6 0v19m0-17a2.8 2.8 0 0 1 5.6 0v17h4.2a3 3 0 0 1 3 3v8c0 7-5 12-13 12h-4c-6 0-11-4-11-11v-7a3 3 0 0 1 4-3Z" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="rgba(245,158,11,0.15)" />
+                  <circle cx="22.8" cy="15" r="2.1" fill="#22c55e" /><circle cx="28.4" cy="12" r="2.1" fill="#22c55e" /><circle cx="34" cy="14" r="2.1" fill="#22c55e" />
+                </svg>
+              </div>
+              <div>
+                <div class="d-flex align-items-center gap-1 mb-1"><span class="badge bg-warning text-dark">Mano Derecha</span><span class="badge bg-dark border border-secondary">#8</span></div>
+                <div class="fw-bold text-white small">GRABAR / PLAY</div>
+                <small class="text-secondary d-block">3 dedos arriba (índice + medio + anular).</small>
+              </div>
+            </div>
+          </div>
+          <!-- 9. DETENER -->
+          <div class="col-12 col-sm-6 col-lg-4">
+            <div class="gesture-card d-flex align-items-center gap-3 border-danger-subtle" data-twin-cv-gesture="DETENER">
+              <div class="gesture-svg-wrap">
+                <svg width="50" height="50" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <rect x="16" y="22" width="32" height="26" rx="10" stroke="#ef4444" stroke-width="2.8" fill="rgba(239,68,68,0.18)" />
+                  <path d="M24 22v10m8-10v10m8-10v10M16 34h20a4 4 0 0 1 4 4v2" stroke="#ef4444" stroke-width="2.4" stroke-linecap="round" />
+                </svg>
+              </div>
+              <div>
+                <div class="d-flex align-items-center gap-1 mb-1"><span class="badge bg-danger">Puño / Ambas</span><span class="badge bg-danger">#9</span></div>
+                <div class="fw-bold text-white small">DETENER (STOP)</div>
+                <small class="text-secondary d-block">Puño cerrado (ambos puños = parada inmediata).</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Guía 3: Giroscopio (9 dibujitos SVG del teléfono de 5.2, se iluminan en vivo) -->
+      <section id="twinGuideGyro" class="glass-card p-3 mt-3 d-none" aria-label="Guía visual de movimientos del teléfono">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <h2 class="h6 fw-bold text-white mb-0">
+            <i class="bi bi-phone-vibrate text-info me-1"></i>Guía Visual de Movimientos del Teléfono (5.2) — Se ilumina en vivo
+          </h2>
+          <small class="text-secondary">Mantén presionado el botón verde para mover · Suelta para detener (#9)</small>
+        </div>
+        <div id="twinGyroGuideGrid" class="sensor-guide-grid">
+          <div class="sensor-guide-card" data-twin-gyro-gesture="AVANZAR">
+            <svg class="sensor-guide-svg" viewBox="0 0 80 72" fill="none" aria-hidden="true">
+              <path d="M40 6 L40 24 M33 13 L40 6 L47 13" stroke="#22c55e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+              <g transform="translate(40 46) scale(1 0.72)"><rect x="-15" y="-22" width="30" height="44" rx="5" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5" /><line x1="-6" y1="-16" x2="6" y2="-16" stroke="#64748b" stroke-width="2" stroke-linecap="round" /><circle cx="0" cy="16" r="2" fill="#38bdf8" /></g>
+            </svg>
+            <div class="sensor-guide-title">AVANZAR <span class="badge bg-success ms-1">#1</span></div>
+            <div class="sensor-guide-desc">Inclina el teléfono hacia adelante</div>
+          </div>
+          <div class="sensor-guide-card" data-twin-gyro-gesture="RETROCEDER">
+            <svg class="sensor-guide-svg" viewBox="0 0 80 72" fill="none" aria-hidden="true">
+              <g transform="translate(40 26) scale(1 0.72)"><rect x="-15" y="-22" width="30" height="44" rx="5" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5" /><line x1="-6" y1="-16" x2="6" y2="-16" stroke="#64748b" stroke-width="2" stroke-linecap="round" /><circle cx="0" cy="16" r="2" fill="#38bdf8" /></g>
+              <path d="M40 48 L40 66 M33 59 L40 66 L47 59" stroke="#38bdf8" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <div class="sensor-guide-title">ATRÁS <span class="badge bg-info text-dark ms-1">#2</span></div>
+            <div class="sensor-guide-desc">Inclina el teléfono hacia atrás</div>
+          </div>
+          <div class="sensor-guide-card" data-twin-gyro-gesture="GIRAR_IZQUIERDA">
+            <svg class="sensor-guide-svg" viewBox="0 0 80 72" fill="none" aria-hidden="true">
+              <path d="M26 36 L8 36 M15 29 L8 36 L15 43" stroke="#f59e0b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+              <g transform="translate(48 36) rotate(-18)"><rect x="-13" y="-22" width="26" height="44" rx="5" fill="#1e293b" stroke="#f59e0b" stroke-width="2.5" /><line x1="-5" y1="-16" x2="5" y2="-16" stroke="#64748b" stroke-width="2" stroke-linecap="round" /></g>
+            </svg>
+            <div class="sensor-guide-title">IZQUIERDA <span class="badge bg-warning text-dark ms-1">#3</span></div>
+            <div class="sensor-guide-desc">Inclina o gira a la izquierda</div>
+          </div>
+          <div class="sensor-guide-card" data-twin-gyro-gesture="GIRAR_DERECHA">
+            <svg class="sensor-guide-svg" viewBox="0 0 80 72" fill="none" aria-hidden="true">
+              <g transform="translate(32 36) rotate(18)"><rect x="-13" y="-22" width="26" height="44" rx="5" fill="#1e293b" stroke="#f59e0b" stroke-width="2.5" /><line x1="-5" y1="-16" x2="5" y2="-16" stroke="#64748b" stroke-width="2" stroke-linecap="round" /></g>
+              <path d="M54 36 L72 36 M65 29 L72 36 L65 43" stroke="#f59e0b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <div class="sensor-guide-title">DERECHA <span class="badge bg-warning text-dark ms-1">#4</span></div>
+            <div class="sensor-guide-desc">Inclina o gira a la derecha</div>
+          </div>
+          <div class="sensor-guide-card" data-twin-gyro-gesture="SUBIR">
+            <svg class="sensor-guide-svg" viewBox="0 0 80 72" fill="none" aria-hidden="true">
+              <rect x="27" y="20" width="26" height="42" rx="5" fill="#1e293b" stroke="#22c55e" stroke-width="2.5" />
+              <line x1="35" y1="26" x2="45" y2="26" stroke="#64748b" stroke-width="2" stroke-linecap="round" />
+              <path d="M16 48 L16 14 M10 20 L16 14 L22 20" stroke="#22c55e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M64 48 L64 14 M58 20 L64 14 L70 20" stroke="#22c55e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <div class="sensor-guide-title">SUBIR <span class="badge bg-success ms-1">#5</span></div>
+            <div class="sensor-guide-desc">Sacude rápido hacia ARRIBA</div>
+          </div>
+          <div class="sensor-guide-card" data-twin-gyro-gesture="BAJAR">
+            <svg class="sensor-guide-svg" viewBox="0 0 80 72" fill="none" aria-hidden="true">
+              <rect x="27" y="10" width="26" height="42" rx="5" fill="#1e293b" stroke="#fb923c" stroke-width="2.5" />
+              <line x1="35" y1="16" x2="45" y2="16" stroke="#64748b" stroke-width="2" stroke-linecap="round" />
+              <path d="M16 24 L16 58 M10 52 L16 58 L22 52" stroke="#fb923c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M64 24 L64 58 M58 52 L64 58 L70 52" stroke="#fb923c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <div class="sensor-guide-title">BAJAR <span class="badge bg-warning text-dark ms-1">#6</span></div>
+            <div class="sensor-guide-desc">Sacude rápido hacia ABAJO</div>
+          </div>
+          <div class="sensor-guide-card" data-twin-gyro-gesture="LUCES">
+            <svg class="sensor-guide-svg" viewBox="0 0 80 72" fill="none" aria-hidden="true">
+              <circle cx="40" cy="30" r="14" fill="rgba(250,204,21,0.18)" stroke="#facc15" stroke-width="2.5" />
+              <path d="M34 45 H46 M36 51 H44" stroke="#facc15" stroke-width="2.5" stroke-linecap="round" />
+              <path d="M40 8 V12 M18 30 H14 M66 30 H62 M24 14 L27 17 M56 14 L53 17" stroke="#fde047" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+            <div class="sensor-guide-title">LUCES <span class="badge bg-warning text-dark ms-1">#7</span></div>
+            <div class="sensor-guide-desc">Botón táctil Luces On/Off</div>
+          </div>
+          <div class="sensor-guide-card" data-twin-gyro-gesture="GRABAR_SECUENCIA">
+            <svg class="sensor-guide-svg" viewBox="0 0 80 72" fill="none" aria-hidden="true">
+              <circle cx="40" cy="36" r="18" fill="rgba(56,189,248,0.14)" stroke="#38bdf8" stroke-width="2.5" />
+              <circle cx="40" cy="36" r="8" fill="#ef4444" />
+            </svg>
+            <div class="sensor-guide-title">GRABAR <span class="badge bg-info text-dark ms-1">#8</span></div>
+            <div class="sensor-guide-desc">Botón táctil Grabar / Play</div>
+          </div>
+          <div class="sensor-guide-card" data-twin-gyro-gesture="DETENER">
+            <svg class="sensor-guide-svg" viewBox="0 0 80 72" fill="none" aria-hidden="true">
+              <polygon points="31,14 49,14 62,27 62,45 49,58 31,58 18,45 18,27" fill="rgba(239,68,68,0.2)" stroke="#ef4444" stroke-width="2.6" />
+              <rect x="32" y="28" width="16" height="16" rx="2" fill="#ef4444" />
+            </svg>
+            <div class="sensor-guide-title">DETENER <span class="badge bg-danger ms-1">#9</span></div>
+            <div class="sensor-guide-desc">Suelta el botón o ponlo plano</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Guía 4: Voz IA (9 tarjetas interactivas de 5.3, se iluminan y se pueden tocar) -->
+      <section id="twinGuideVoice" class="glass-card p-3 mt-3 d-none" aria-label="Comandos de voz disponibles">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <h2 class="h6 fw-bold text-white mb-0">
+            <i class="bi bi-chat-quote text-info me-1"></i>Comandos de Voz IA (5.3) — Di cualquiera o toca una tarjeta para probar
+          </h2>
+          <small class="text-secondary">Negaciones ("No avances") u órdenes dobles se rechazan automáticamente</small>
+        </div>
+        <div id="twinVoiceGuideGrid" class="voice-guide-grid">
+          <button type="button" class="voice-cmd-card" data-twin-voice-cmd="AVANZAR" data-phrase="avanza">
+            <div class="voice-cmd-icon text-success"><i class="bi bi-arrow-up-circle-fill"></i></div>
+            <div class="voice-cmd-title">AVANZAR <span class="badge bg-success ms-1">#1</span></div>
+            <div class="voice-cmd-phrases"><span class="voice-phrase-chip">"Avanza"</span><span class="voice-phrase-chip">"Adelante"</span></div>
+          </button>
+          <button type="button" class="voice-cmd-card" data-twin-voice-cmd="RETROCEDER" data-phrase="retrocede">
+            <div class="voice-cmd-icon text-info"><i class="bi bi-arrow-down-circle-fill"></i></div>
+            <div class="voice-cmd-title">ATRÁS <span class="badge bg-info text-dark ms-1">#2</span></div>
+            <div class="voice-cmd-phrases"><span class="voice-phrase-chip">"Retrocede"</span><span class="voice-phrase-chip">"Atrás"</span><span class="voice-phrase-chip">"Reversa"</span></div>
+          </button>
+          <button type="button" class="voice-cmd-card" data-twin-voice-cmd="GIRAR_IZQUIERDA" data-phrase="izquierda">
+            <div class="voice-cmd-icon text-warning"><i class="bi bi-arrow-counterclockwise"></i></div>
+            <div class="voice-cmd-title">IZQUIERDA <span class="badge bg-warning text-dark ms-1">#3</span></div>
+            <div class="voice-cmd-phrases"><span class="voice-phrase-chip">"Izquierda"</span><span class="voice-phrase-chip">"Gira izq."</span></div>
+          </button>
+          <button type="button" class="voice-cmd-card" data-twin-voice-cmd="GIRAR_DERECHA" data-phrase="derecha">
+            <div class="voice-cmd-icon text-warning"><i class="bi bi-arrow-clockwise"></i></div>
+            <div class="voice-cmd-title">DERECHA <span class="badge bg-warning text-dark ms-1">#4</span></div>
+            <div class="voice-cmd-phrases"><span class="voice-phrase-chip">"Derecha"</span><span class="voice-phrase-chip">"Gira der."</span></div>
+          </button>
+          <button type="button" class="voice-cmd-card" data-twin-voice-cmd="SUBIR" data-phrase="sube">
+            <div class="voice-cmd-icon text-success"><i class="bi bi-chevron-double-up"></i></div>
+            <div class="voice-cmd-title">SUBIR <span class="badge bg-success ms-1">#5</span></div>
+            <div class="voice-cmd-phrases"><span class="voice-phrase-chip">"Sube"</span><span class="voice-phrase-chip">"Arriba"</span></div>
+          </button>
+          <button type="button" class="voice-cmd-card" data-twin-voice-cmd="BAJAR" data-phrase="baja">
+            <div class="voice-cmd-icon text-warning"><i class="bi bi-chevron-double-down"></i></div>
+            <div class="voice-cmd-title">BAJAR <span class="badge bg-warning text-dark ms-1">#6</span></div>
+            <div class="voice-cmd-phrases"><span class="voice-phrase-chip">"Baja"</span><span class="voice-phrase-chip">"Abajo"</span></div>
+          </button>
+          <button type="button" class="voice-cmd-card" data-twin-voice-cmd="LUCES" data-phrase="luces">
+            <div class="voice-cmd-icon text-warning"><i class="bi bi-lightbulb-fill"></i></div>
+            <div class="voice-cmd-title">LUCES <span class="badge bg-warning text-dark ms-1">#7</span></div>
+            <div class="voice-cmd-phrases"><span class="voice-phrase-chip">"Luces"</span><span class="voice-phrase-chip">"Prende luz"</span></div>
+          </button>
+          <button type="button" class="voice-cmd-card" data-twin-voice-cmd="GRABAR_SECUENCIA" data-phrase="grabar">
+            <div class="voice-cmd-icon text-info"><i class="bi bi-record-circle-fill"></i></div>
+            <div class="voice-cmd-title">GRABAR <span class="badge bg-info text-dark ms-1">#8</span></div>
+            <div class="voice-cmd-phrases"><span class="voice-phrase-chip">"Grabar"</span><span class="voice-phrase-chip">"Reproducir"</span></div>
+          </button>
+          <button type="button" class="voice-cmd-card" data-twin-voice-cmd="DETENER" data-phrase="detente">
+            <div class="voice-cmd-icon text-danger"><i class="bi bi-octagon-fill"></i></div>
+            <div class="voice-cmd-title">DETENER <span class="badge bg-danger ms-1">#9</span></div>
+            <div class="voice-cmd-phrases"><span class="voice-phrase-chip">"Detente"</span><span class="voice-phrase-chip">"Para"</span><span class="voice-phrase-chip">"Alto"</span></div>
+          </button>
+        </div>
+      </section>
     </section>
 
     <!-- ==================== VISTA 1: CONTROL (4.1) ==================== -->
@@ -443,6 +787,7 @@
           </section>
         </div>
       </div>
+
     </section>
 
     <!-- ==================== VISTA 2: MONITOREO (4.2) ==================== -->
@@ -806,6 +1151,6 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
   <!-- Aplicación Modular ES6+ -->
-  <script type="module" src="assets/js/main.js?v=20261209c"></script>
+  <script type="module" src="assets/js/main.js?v=20261209e"></script>
 </body>
 </html>

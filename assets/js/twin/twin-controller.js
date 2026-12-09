@@ -6,7 +6,7 @@
 import { TwinMotionController } from "./twin-motion.js?v=20261209a";
 import { TwinSyncController, TwinMode, InputModality } from "./twin-sync.js?v=20261209a";
 import { TwinViewer3D } from "./twin-viewer.js?v=20261209c";
-import { TwinGyroModality, TwinVoiceModality, TwinCvModality } from "./twin-modalities.js?v=20261209a";
+import { TwinGyroModality, TwinVoiceModality, TwinCvModality } from "./twin-modalities.js?v=20261209e";
 import { VirtualJoystick } from "../components/joystick.js?v=20261206a";
 
 const DIR_TO_CODE = {
@@ -82,25 +82,43 @@ export class DigitalTwinApp {
       panelGyro: document.getElementById("twinPanelGyro"),
       panelVoice: document.getElementById("twinPanelVoice"),
 
+      // Guías visuales inferiores por modalidad
+      guideJoystick: document.getElementById("twinGuideJoystick"),
+      guideCv: document.getElementById("twinGuideCv"),
+      guideGyro: document.getElementById("twinGuideGyro"),
+      guideVoice: document.getElementById("twinGuideVoice"),
+      cvGuideCards: Array.from(document.querySelectorAll("[data-twin-cv-gesture]")),
+      gyroGuideCards: Array.from(document.querySelectorAll("[data-twin-gyro-gesture]")),
+      voiceGuideCards: Array.from(document.querySelectorAll("[data-twin-voice-cmd]")),
+
       // Joystick del gemelo + botones mecanismos
       twinJoystick: document.getElementById("twinJoystickContainer"),
       twinJoystickDir: document.getElementById("twinJoystickDir"),
       cmdButtons: Array.from(document.querySelectorAll("[data-twin-cmd]")),
 
-      // CV
+      // CV (5.1)
+      cvStage: document.getElementById("twinCvStage"),
       cvVideo: document.getElementById("twinCvVideo"),
+      cvCanvas: document.getElementById("twinCvCanvas"),
       btnCvStart: document.getElementById("btnTwinCvStart"),
       btnCvStop: document.getElementById("btnTwinCvStop"),
+      btnCvCal: document.getElementById("btnTwinCvCal"),
+      btnCvMirror: document.getElementById("btnTwinCvMirror"),
       cvStatus: document.getElementById("twinCvStatus"),
 
-      // Giroscopio
+      // Giroscopio (5.2)
       btnGyroStart: document.getElementById("btnTwinGyroStart"),
       btnGyroCal: document.getElementById("btnTwinGyroCal"),
       btnGyroHold: document.getElementById("btnTwinGyroHold"),
+      btnGyroShakeUp: document.getElementById("btnTwinGyroShakeUp"),
+      btnGyroShakeDown: document.getElementById("btnTwinGyroShakeDown"),
       gyroStatus: document.getElementById("twinGyroStatus"),
 
-      // Voz IA (con confirmación explícita obligatoria)
+      // Voz IA (5.3 + confirmación explícita 5.4)
       btnVoiceListen: document.getElementById("btnTwinVoiceListen"),
+      btnVoiceContinuous: document.getElementById("btnTwinVoiceContinuous"),
+      selectVoiceProvider: document.getElementById("selectTwinVoiceProvider"),
+      chkVoiceDirect: document.getElementById("chkTwinVoiceDirect"),
       inputVoiceText: document.getElementById("inputTwinVoiceText"),
       btnVoiceInterpret: document.getElementById("btnTwinVoiceInterpret"),
       voiceProposalText: document.getElementById("twinVoiceProposalText"),
@@ -174,8 +192,13 @@ export class DigitalTwinApp {
 
     this.gyro = new TwinGyroModality({
       onCommand: (payload) => this.sync.submitCommand(payload),
-      onTelemetry: ({ dBeta, dGamma, label }) => {
-        if (this.dom.gyroStatus) this.dom.gyroStatus.textContent = `${label} (β:${dBeta}° γ:${dGamma}°)`;
+      onTelemetry: ({ dBeta, dGamma, dAlpha, label }) => {
+        if (this.dom.gyroStatus) this.dom.gyroStatus.textContent = `${label} (β:${dBeta}° γ:${dGamma}° α:${dAlpha ?? 0}°)`;
+      },
+      onGestureHighlight: (gesture) => {
+        this.dom.gyroGuideCards.forEach((card) => {
+          card.classList.toggle("active", Boolean(gesture && card.dataset.twinGyroGesture === gesture));
+        });
       },
     });
 
@@ -184,13 +207,39 @@ export class DigitalTwinApp {
       onStatus: (txt) => {
         if (this.dom.voiceProposalText) this.dom.voiceProposalText.textContent = txt;
       },
+      onListeningChange: (listening, continuous) => {
+        if (this.dom.btnVoiceContinuous) {
+          this.dom.btnVoiceContinuous.classList.toggle("btn-danger", listening && continuous);
+          this.dom.btnVoiceContinuous.classList.toggle("btn-outline-info", !(listening && continuous));
+          this.dom.btnVoiceContinuous.innerHTML =
+            listening && continuous
+              ? '<i class="bi bi-stop-circle me-1"></i>Detener Escucha'
+              : '<i class="bi bi-broadcast me-1"></i>Escucha Continua';
+        }
+      },
+      onCommandHighlight: (cmd) => {
+        this.dom.voiceGuideCards.forEach((card) => {
+          card.classList.toggle("active", Boolean(cmd && card.dataset.twinVoiceCmd === cmd));
+        });
+      },
+      onDirectCommand: async (prop) => {
+        if (this.dom.btnVoiceConfirm) this.dom.btnVoiceConfirm.disabled = true;
+        if (this.dom.btnVoiceReject) this.dom.btnVoiceReject.disabled = true;
+        await this.sync.submitCommand({
+          modality: InputModality.VOZ_IA,
+          code: prop.code,
+          durationMs: prop.duracion_ms || 800,
+          origen: `TWIN_VOZ_${String(prop.proveedor || "IA").toUpperCase()}`,
+        });
+      },
       onProposal: (prop, motivo) => {
         if (prop) {
           if (this.dom.voiceProposalText) {
-            this.dom.voiceProposalText.textContent = `Propuesta: "${prop.transcripcion}" → ${prop.codigo} (#${prop.code}, ${prop.duracion_ms} ms) [${prop.proveedor}]`;
+            this.dom.voiceProposalText.textContent = `${motivo} "${prop.transcripcion}" → ${prop.codigo} (#${prop.code}) [${prop.proveedor}]`;
           }
-          if (this.dom.btnVoiceConfirm) this.dom.btnVoiceConfirm.disabled = false;
-          if (this.dom.btnVoiceReject) this.dom.btnVoiceReject.disabled = false;
+          const needConfirm = !this.voice.directSend;
+          if (this.dom.btnVoiceConfirm) this.dom.btnVoiceConfirm.disabled = !needConfirm;
+          if (this.dom.btnVoiceReject) this.dom.btnVoiceReject.disabled = !needConfirm;
         } else {
           if (this.dom.voiceProposalText) this.dom.voiceProposalText.textContent = motivo;
           if (this.dom.btnVoiceConfirm) this.dom.btnVoiceConfirm.disabled = true;
@@ -201,9 +250,16 @@ export class DigitalTwinApp {
 
     this.cv = new TwinCvModality({
       videoEl: this.dom.cvVideo,
+      canvasEl: this.dom.cvCanvas,
+      stageEl: this.dom.cvStage,
       onCommand: (payload) => this.sync.submitCommand(payload),
       onStatus: (txt) => {
         if (this.dom.cvStatus) this.dom.cvStatus.textContent = txt;
+      },
+      onGestureHighlight: (gesture) => {
+        this.dom.cvGuideCards.forEach((card) => {
+          card.classList.toggle("active", Boolean(gesture && card.dataset.twinCvGesture === gesture));
+        });
       },
     });
   }
@@ -289,7 +345,7 @@ export class DigitalTwinApp {
       });
     });
 
-    // CV
+    // CV (5.1)
     this.dom.btnCvStart?.addEventListener("click", async () => {
       try {
         await this.cv.start();
@@ -301,19 +357,26 @@ export class DigitalTwinApp {
       this.cv.stop();
       if (this.dom.cvStatus) this.dom.cvStatus.textContent = "Cámara detenida.";
     });
+    this.dom.btnCvCal?.addEventListener("click", () => this.cv.calibrate());
+    this.dom.btnCvMirror?.addEventListener("click", () => {
+      const next = !this.cv.mirrored;
+      this.cv.setMirrored(next);
+      this.dom.btnCvMirror.setAttribute("aria-pressed", String(next));
+      this.dom.btnCvMirror.innerHTML = `<i class="bi bi-symmetry-vertical me-1"></i>Espejo: ${next ? "Sí" : "No"}`;
+    });
 
-    // Giroscopio
+    // Giroscopio (5.2)
     this.dom.btnGyroStart?.addEventListener("click", async () => {
       try {
         await this.gyro.start();
-        if (this.dom.gyroStatus) this.dom.gyroStatus.textContent = "Giroscopio activo. Mantén presionado el botón verde.";
+        if (this.dom.gyroStatus) this.dom.gyroStatus.textContent = "Giroscopio y acelerómetro activos. Mantén presionado el botón verde.";
       } catch (err) {
         if (this.dom.gyroStatus) this.dom.gyroStatus.textContent = err.message;
       }
     });
     this.dom.btnGyroCal?.addEventListener("click", () => {
       this.gyro.calibrate();
-      if (this.dom.gyroStatus) this.dom.gyroStatus.textContent = "Neutral calibrado.";
+      if (this.dom.gyroStatus) this.dom.gyroStatus.textContent = "Posición neutral calibrada.";
     });
     this.dom.btnGyroHold?.addEventListener("pointerdown", (e) => {
       e.preventDefault();
@@ -328,11 +391,33 @@ export class DigitalTwinApp {
     };
     window.addEventListener("pointerup", releaseGyro);
     window.addEventListener("pointercancel", releaseGyro);
+    this.dom.btnGyroShakeUp?.addEventListener("click", () => this.gyro.triggerSimulatedShake("UP"));
+    this.dom.btnGyroShakeDown?.addEventListener("click", () => this.gyro.triggerSimulatedShake("DOWN"));
 
-    // Voz IA (con confirmación explícita obligatoria)
-    this.dom.btnVoiceListen?.addEventListener("click", () => this.voice.startListening());
+    // Voz IA (5.3 + confirmación explícita 5.4)
+    this.dom.btnVoiceListen?.addEventListener("click", () => this.voice.startListening(false));
+    this.dom.btnVoiceContinuous?.addEventListener("click", () => {
+      if (this.voice.isListening && this.voice.continuousMode) {
+        this.voice.stopListening();
+      } else {
+        this.voice.startListening(true);
+      }
+    });
+    this.dom.selectVoiceProvider?.addEventListener("change", (e) => {
+      this.voice.setProvider(e.target.value);
+    });
+    this.dom.chkVoiceDirect?.addEventListener("change", (e) => {
+      this.voice.setDirectSend(e.target.checked);
+    });
     this.dom.btnVoiceInterpret?.addEventListener("click", () => {
       this.voice.interpretText(this.dom.inputVoiceText?.value || "");
+    });
+    this.dom.voiceGuideCards.forEach((card) => {
+      card.addEventListener("click", () => {
+        const phrase = card.dataset.phrase || "";
+        if (this.dom.inputVoiceText) this.dom.inputVoiceText.value = phrase;
+        this.voice.interpretText(phrase);
+      });
     });
     this.dom.btnVoiceConfirm?.addEventListener("click", async () => {
       const prop = this.voice.consumePendingProposal();
@@ -396,6 +481,12 @@ export class DigitalTwinApp {
     this.dom.panelCv?.classList.toggle("d-none", activeMod !== InputModality.CV_CAMARA);
     this.dom.panelGyro?.classList.toggle("d-none", activeMod !== InputModality.GIROSCOPIO);
     this.dom.panelVoice?.classList.toggle("d-none", activeMod !== InputModality.VOZ_IA);
+
+    // Mostrar la guía visual y dibujitos correspondientes debajo del visor
+    this.dom.guideJoystick?.classList.toggle("d-none", activeMod !== InputModality.JOYSTICK);
+    this.dom.guideCv?.classList.toggle("d-none", activeMod !== InputModality.CV_CAMARA);
+    this.dom.guideGyro?.classList.toggle("d-none", activeMod !== InputModality.GIROSCOPIO);
+    this.dom.guideVoice?.classList.toggle("d-none", activeMod !== InputModality.VOZ_IA);
   }
 
   _renderTelemetry() {

@@ -1,89 +1,127 @@
-# Plataforma Comercial Multiusuario IoT (4.1 Control · 4.2 Monitoreo · 4.3 Administración)
+# Aplicación Web de Control IoT · Vehículo Excavadora
 
-**Alumno:** Alan Santiago Rodríguez  
-**Matrícula:** 22200767  
-**Año:** 2026  
-**Repositorio GitHub:** [https://github.com/AlanSR25/api-vehiculo-iot](https://github.com/AlanSR25/api-vehiculo-iot)  
-**Aplicación Web Pública (GitHub Pages):** [https://alansr25.github.io/api-vehiculo-iot/](https://alansr25.github.io/api-vehiculo-iot/)  
+Aplicación web responsiva (**Mobile First**) desarrollada con **HTML5 semántico, CSS3, Bootstrap 5 y JavaScript modular (ES6+)** para el control en tiempo real de un vehículo IoT desplegado en **Amazon EC2 (FastAPI)** y **Amazon RDS (MySQL)** con eventos WebSocket (**WSS**).
+
+Publicada de forma segura en **GitHub Pages**.
 
 ---
 
-## 1. Enlaces Públicos y Contratos Activos
+## 1. Arquitectura y Flujo de Datos
 
-* **Frontend Integrado (Control + Monitoreo + Administración)**: `https://alansr25.github.io/api-vehiculo-iot/`
-* **Base API HTTPS (Cloudflare TLS)**: `https://impulsatuweb.com.mx/iot-api`
-* **Documentación Swagger / OpenAPI**: `https://impulsatuweb.com.mx/iot-api/docs`
-* **Canal WebSocket Seguro Autenticado (WSS)**: `wss://impulsatuweb.com.mx/iot-api/ws/vehiculo/{id_vehiculo}?token={jwt}`
-* **Diagnóstico de Salud (API + RDS)**: `https://impulsatuweb.com.mx/iot-api/health`
-
----
-
-## 2. Modelo de Negocio y Roles (RBAC + Autorización por Recurso)
-
-| Rol | Alcance en Frontend | Seguridad Aplicada en FastAPI y WSS |
-|---|---|---|
-| **ADMIN** (Empresa) | Dashboard KPI real, CRUD de Modelos Comerciales, CRUD de Unidades Físicas, Clientes, Asignaciones, Demos de Fábrica y Bitácora de Auditoría. | Acceso total a `/admin/*`. **Bloqueado (`403`)** para operar físicamente unidades vendidas a compradores salvo autorización explícita de soporte (`soporte_autorizado = 1`). |
-| **USUARIO** (Comprador) | **«Mis Vehículos»**, Control, Monitoreo, switch de autorización de soporte técnico y Editor Visual de Demos Privadas. | Aislamiento estricto anti-IDOR/BOLA: solo consulta/opera unidades donde `id_propietario == user.id`. Cualquier otro ID devuelve `403 Forbidden` tanto en REST como en WSS (`4003`). |
-| **INVITADO** (Prospecto) | **«Prueba nuestros vehículos IoT»**: catálogo público de modelos y reserva exclusiva temporal (90s) de unidades en estado `EXHIBICION`. | Reserva exclusiva en RDS (`409 Conflict` si otro invitado la ocupa). Comandos restringidos (`1,2,3,4,7,9`). Al expirar o finalizar, se emite `DETENER (9)` automático por WSS. |
+```
+[ Navegador / Celular (GitHub Pages) ]
+      │             │
+Fetch │             │ WebSocket (WSS)
+REST  │             │ Eventos en vivo
+      ▼             ▼
+[ Amazon EC2 (FastAPI + Uvicorn) ] ── (SQL / Stored Procedures) ──► [ Amazon RDS (MySQL) ]
+      │
+      ▼ (WSS Broadcast)
+[ Cliente Externo / Thunder Client / Postman / ESP32 ]
+```
 
 ---
 
-## 3. Migración Incremental de Base de Datos (V4.3.0)
+## 2. Características Implementadas
 
-* **Respaldo previo**: `backups/respaldo_4_2_previo_4_3.sql` generado en EC2 antes de cualquier DDL.
-* **Scripts versionados**:
-  * [`migrations/V4.3.0__ampliacion_comercial_up.sql`](migrations/V4.3.0__ampliacion_comercial_up.sql)
-  * [`migrations/V4.3.0__ampliacion_comercial_down.sql`](migrations/V4.3.0__ampliacion_comercial_down.sql)
-  * [`migrations/apply_v4_3_0.py`](migrations/apply_v4_3_0.py) (aplicador idempotente)
-* **Preservación de datos**: Las 6 tablas originales y los **201 registros históricos** de `historial_comandos` se conservaron intactos.
-* **Tablas agregadas**: `roles`, `usuarios`, `modelos_comerciales`, `sesiones_invitado`, `auditoria`.
-* **Columnas incrementales**: `vehiculos` (`numero_serie`, `id_modelo`, `id_propietario`, `estado_comercial`, `soporte_autorizado`) y `demos` (`id_usuario`, `tipo_demo`).
-
----
-
-## 4. Endpoints Nuevos de la Práctica 4.3 (Ampliación sobre las 21 APIs)
-
-* **Autenticación**: `POST /auth/login`, `POST /auth/logout` (revocación real), `GET /auth/me`.
-* **Administración (Solo ADMIN)**: `GET /admin/dashboard`, `GET/POST/PUT /admin/modelos`, `GET/POST/PUT/DELETE /admin/unidades` (baja lógica), `PATCH /admin/unidades/{id}/asignar`, `GET/POST/PUT /admin/clientes`, `GET /admin/auditoria`.
-* **Comprador**: `GET /mis-vehiculos`, `PATCH /mis-vehiculos/{id}/soporte`.
-* **Editor Visual de Demos**: `GET /editor-demos/vehiculo/{id}`, `POST /editor-demos`, `PUT /editor-demos/{id}`, `DELETE /editor-demos/{id}`.
-* **Invitado y Exhibición**: `GET /catalogo/publico`, `POST /invitado/sesiones/iniciar`, `GET /invitado/sesiones/actual`, `POST /invitado/sesiones/finalizar`.
+1. **Mobile First & Responsividad**: Adaptada para pantallas táctiles de celulares, tabletas y computadoras.
+2. **Joystick Virtual Táctil**: Control direccional con Pointer Events (Avanzar, Retroceder, Izquierda, Derecha). Al soltar, envía **DETENER (9)** automáticamente sin ráfagas innecesarias.
+3. **Botón DETENER Prioritario**: Acción visual prominente para frenar de inmediato el vehículo y detener cualquier DEMO o secuencia activa.
+4. **Controles Táctiles Auxiliares**:
+   * Subir Brazo (Comando 5 / Q6)
+   * Bajar Brazo (Comando 6 / Q3)
+   * Luz On/Off (Comando 7 / Q5)
+   * Grabación interactiva (Comando 8)
+5. **Panel de Tres Indicadores de Conexión Reales**:
+   * **WebSocket WSS**: *En línea*, *Conectando/Reconectando* o *Desconectado* (refleja la sesión activa del navegador con el servidor WSS).
+   * **API AWS (EC2)**: *Disponible*, *Comprobando* o *No disponible* (sondeo periódico controlado a `/health`).
+   * **Amazon RDS**: *Disponible*, *No disponible* o *Sin verificar* (diagnóstico real de base de datos retornado de forma segura por el backend).
+6. **Selector y Ejecución de DEMO**: Consulta de secuencias existentes en base de datos e inicio/cancelación en tiempo real.
+7. **Favicon Propio y Créditos**: Favicon SVG temático y pie de página con créditos del estudiante.
 
 ---
 
-## 5. Variables de Entorno (Solo Nombres)
+## 3. Estructura del Proyecto Frontend
 
-`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_POOL_SIZE`, `JWT_SECRET`, `JWT_EXPIRES_MINUTES`, `INVITADO_MAX_SECONDS`.  
-*(Ninguna credencial real se almacena en el repositorio ni en el frontend).*
-
----
-
-## 6. Matriz de Pruebas Verificadas (P01 – P17)
-
-Suite automatizada reproducible en [`tests/test_seguridad_4_3.py`](tests/test_seguridad_4_3.py):
-
-| ID | Prueba | Resultado |
-|---|---|---|
-| P01 | Login Admin + Dashboard KPIs reales desde RDS | **Correcto (200)** |
-| P02 | Alta de modelo comercial y unidad física con serie única | **Correcto (201)** |
-| P03 | Alta de cliente comprador con hash PBKDF2-SHA256 | **Correcto (201)** |
-| P04 | Asignación/reasignación de unidad conservando historial | **Correcto (200)** |
-| P05 | Aislamiento de comprador («Mis Vehículos» solo devuelve propios) | **Correcto (200)** |
-| P06 | Control de unidad propia (Joystick, botones y DETENER prioritario) | **Correcto (200)** |
-| P07 | Canal WSS autenticado por token y filtrado por `id_vehiculo` | **Correcto** |
-| P08 | Historial de 10 movimientos individuales persistidos (sin pasos DEMO) | **Correcto (200)** |
-| P09 | Editor visual de demos persistente en RDS (pasos ordenados y duración) | **Correcto (201)** |
-| P10 | Ejecución y cancelación segura de DEMO con prioridad de DETENER | **Correcto (202/200)** |
-| P11 | Catálogo público + Reserva temporal de Invitado con comandos restringidos | **Correcto (201/403)** |
-| P12 | Rechazo de acceso a Administración a Invitado/Usuario y 401 sin token | **Correcto (401/403)** |
-| P13 | Rechazo de vehículo ajeno (IDOR) y de Admin sin soporte en unidad vendida | **Correcto (403)** |
-| P14 | Exclusividad de control: segunda sesión de Invitado bloqueada | **Correcto (409)** |
-| P15 | Reconexión WSS y resincronización automática vía REST | **Correcto** |
-| P16 | Diseño Mobile First responsivo en 3 vistas + 3 indicadores + créditos | **Correcto** |
-| P17 | Registro y consulta de Bitácora de Auditoría en RDS | **Correcto (200)** |
+```
+frontend/
+├── index.html                   # Interfaz semántica con Bootstrap 5
+├── assets/
+│   ├── css/
+│   │   └── styles.css           # Estilos personalizados, joystick y estados
+│   ├── icons/
+│   │   └── favicon.svg          # Favicon original del proyecto IoT
+│   └── js/
+│       ├── config.js            # Configuración de URLs y contratos (sin secretos)
+│       ├── main.js              # Inicializador y orquestador UI
+│       ├── components/
+│       │   └── joystick.js      # Componente modular del joystick táctil
+│       ├── services/
+│       │   ├── apiService.js    # Cliente HTTP con Fetch, async/await y timeout
+│       │   └── wsService.js     # Cliente WebSocket con reconexión automática
+│       └── state/
+│           └── appState.js      # Estado reactivo compartido
+```
 
 ---
 
-## 7. Créditos
+## 4. Instrucciones para Ejecución Local
 
-* **Desarrollado por:** Alan Santiago Rodríguez (Matrícula: 22200767) · 2026
+1. Abre Visual Studio Code en la carpeta del proyecto.
+2. Abre el archivo `frontend/index.html`.
+3. Haz clic derecho y selecciona **"Open with Live Server"** (o usa cualquier servidor web estático local como `python -m http.server` en la carpeta `frontend`).
+4. Abre en tu navegador `http://localhost:5500` (o el puerto asignado).
+
+> [!NOTE]
+> Al conectarse por primera vez a la API de AWS (`https://44.194.225.196:8000`), asegúrate de aceptar el certificado autofirmado en una pestaña del navegador visitando `https://44.194.225.196:8000/docs` una sola vez.
+
+---
+
+## 5. Guía para Publicar en GitHub Pages
+
+1. Inicializa el repositorio Git en la carpeta del proyecto si no lo tienes:
+   ```bash
+   git add .
+   git commit -m "feat: Aplicacion web de control IoT completa con joystick y WSS"
+   ```
+2. Sube tu código a tu repositorio de GitHub:
+   ```bash
+   git remote add origin https://github.com/TU_USUARIO/TU_REPOSITORIO.git
+   git branch -M main
+   git push -u origin main
+   ```
+3. En GitHub, entra a **Settings** > **Pages**.
+4. En **Build and deployment > Branch**, selecciona:
+   * Branch: `main`
+   * Folder: `/ (root)` (si publicas desde la raíz) o crea un subdirectorio según tu preferencia.
+5. Haz clic en **Save**. En un par de minutos tu sitio estará en vivo en:
+   `https://TU_USUARIO.github.io/TU_REPOSITORIO/`
+
+---
+
+## 6. Verificación Independiente por WebSocket (Postman / Thunder Client)
+
+1. Abre **Postman** o **Thunder Client** y crea una nueva petición de tipo **WebSocket**.
+2. Conéctate a la URL:
+   ```
+   wss://44.194.225.196:8000/ws/vehiculo/1
+   ```
+3. Al conectar, recibirás el evento de estado inicial:
+   ```json
+   {
+     "evento": "CONEXION_ESTABLECIDA",
+     "id_vehiculo": 1,
+     "estado": { ... }
+   }
+   ```
+4. Acciona el **Joystick** o los botones en tu aplicación web y observa cómo llegan de inmediato los mensajes correspondientes al cliente independiente:
+   ```json
+   {
+     "evento": "MOVIMIENTO_INDIVIDUAL",
+     "id_vehiculo": 1,
+     "codigo": 1,
+     "comando": "AVANZAR",
+     "origen": "FRONTEND-WEB"
+   }
+   ```
+
