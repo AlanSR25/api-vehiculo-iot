@@ -3,7 +3,7 @@
  * Evita conexiones duplicadas y cancela suscripciones al cambiar de unidad o cerrar sesión.
  */
 
-import { CONFIG } from "../config.js?v=20261206a";
+import { CONFIG } from "../config.js?v=20261211b";
 
 export const WsState = {
   CONNECTING: "CONNECTING",
@@ -52,7 +52,7 @@ class WebSocketService {
           // ignore
         }
       }
-    }, 12000);
+    }, 20000);
   }
 
   _stopPing() {
@@ -129,15 +129,17 @@ class WebSocketService {
       };
 
       this.ws.onerror = () => {
-        this._setState(WsState.DISCONNECTED);
+        // Dejar que onclose gestione la transición y reconexión sin duplicar eventos
       };
 
       this.ws.onclose = (ev) => {
         this._stopPing();
-        this._setState(WsState.DISCONNECTED);
         // No reconectar si fue cierre manual o rechazo de autorización (4001/4003)
         if (!this.manualDisconnect && ev.code !== 4001 && ev.code !== 4003) {
+          this._setState(WsState.CONNECTING);
           this._scheduleReconnect();
+        } else {
+          this._setState(WsState.DISCONNECTED);
         }
       };
     } catch {
