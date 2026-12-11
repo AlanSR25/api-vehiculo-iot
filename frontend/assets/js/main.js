@@ -6,14 +6,14 @@
  * - Reserva temporal de Invitado con cuenta regresiva y detención segura automática.
  */
 
-import { CONFIG } from "./config.js?v=20261209a";
+import { CONFIG } from "./config.js?v=20261211a";
 import { apiService } from "./services/apiService.js?v=20261206a";
 import { wsService, WsState } from "./services/wsService.js?v=20261206a";
 import { appState } from "./state/appState.js?v=20261206a";
 import { VirtualJoystick } from "./components/joystick.js?v=20261206a";
 import { monitoreoManager } from "./components/monitoreo.js?v=20261206a";
 import { administracionManager } from "./components/administracion.js?v=20261206a";
-import { DigitalTwinApp } from "./twin/twin-controller.js?v=20261209f";
+import { DigitalTwinApp } from "./twin/twin-controller.js?v=20261211a";
 
 const COMANDO_MAP = {
   AVANZAR: 1,
@@ -610,20 +610,26 @@ function handleWebSocketMessage(msg) {
   }
 }
 
-// 6. Health Polling (/health)
+// 6. Health Polling (/health) tolerante a micro-cortes de red lenta (3 fallos consecutivos antes de marcar caída)
+let healthFailStreak = 0;
+
 function initHealthPolling() {
   const check = async () => {
     try {
       const data = await apiService.getHealth();
+      healthFailStreak = 0;
       apiHealthOnline = data.api === "ok";
       renderApiStatus(apiHealthOnline ? "DISPONIBLE" : "NO_DISPONIBLE");
       renderRdsStatus(data.base_de_datos === "ok" ? "DISPONIBLE" : "NO_DISPONIBLE");
       twinApp?.setConnectivity({ apiOnline: apiHealthOnline, hasSession: Boolean(apiService.getToken()) });
     } catch {
-      apiHealthOnline = false;
-      renderApiStatus("NO_DISPONIBLE");
-      renderRdsStatus("SIN_VERIFICAR");
-      twinApp?.setConnectivity({ apiOnline: false, hasSession: Boolean(apiService.getToken()) });
+      healthFailStreak += 1;
+      if (healthFailStreak >= 3 || !apiHealthOnline) {
+        apiHealthOnline = false;
+        renderApiStatus("NO_DISPONIBLE");
+        renderRdsStatus("SIN_VERIFICAR");
+        twinApp?.setConnectivity({ apiOnline: false, hasSession: Boolean(apiService.getToken()) });
+      }
     }
   };
   check();

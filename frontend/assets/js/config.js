@@ -62,8 +62,8 @@ export const CONFIG = {
     INVITADO_FINALIZAR: "/invitado/sesiones/finalizar",
   },
 
-  // Parámetros de monitoreo periódico
-  HEALTH_CHECK_INTERVAL_MS: 8000,
+  // Parámetros de monitoreo periódico (tolerantes a redes lentas)
+  HEALTH_CHECK_INTERVAL_MS: 15000,
   WS_RECONNECT_INTERVAL_MS: 3000,
-  REQUEST_TIMEOUT_MS: 8000,
+  REQUEST_TIMEOUT_MS: 15000,
 };
