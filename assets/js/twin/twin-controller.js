@@ -6,7 +6,7 @@
 import { TwinMotionController } from "./twin-motion.js?v=20261209a";
 import { TwinSyncController, TwinMode, InputModality } from "./twin-sync.js?v=20261211a";
 import { TwinViewer3D } from "./twin-viewer.js?v=20261209f";
-import { TwinGyroModality, TwinVoiceModality, TwinCvModality } from "./twin-modalities.js?v=20261211a";
+import { TwinGyroModality, TwinVoiceModality, TwinCvModality } from "./twin-modalities.js?v=20261211b";
 import { VirtualJoystick } from "../components/joystick.js?v=20261206a";
 
 const DIR_TO_CODE = {
@@ -237,7 +237,7 @@ export class DigitalTwinApp {
           if (this.dom.voiceProposalText) {
             this.dom.voiceProposalText.textContent = `${motivo} "${prop.transcripcion}" → ${prop.codigo} (#${prop.code}) [${prop.proveedor}]`;
           }
-          const needConfirm = !this.voice.directSend;
+          const needConfirm = !this.voice.directSend && !this.voice.continuousMode;
           if (this.dom.btnVoiceConfirm) this.dom.btnVoiceConfirm.disabled = !needConfirm;
           if (this.dom.btnVoiceReject) this.dom.btnVoiceReject.disabled = !needConfirm;
         } else {
@@ -400,6 +400,8 @@ export class DigitalTwinApp {
       if (this.voice.isListening && this.voice.continuousMode) {
         this.voice.stopListening();
       } else {
+        if (this.dom.chkVoiceDirect) this.dom.chkVoiceDirect.checked = true;
+        this.voice.setDirectSend(true);
         this.voice.startListening(true);
       }
     });

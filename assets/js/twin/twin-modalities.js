@@ -74,8 +74,8 @@ export class TwinCvModality {
     this.lastTimestampMs = 0;
     this.lastHands = [];
 
-    this.confirmMs = 250;
-    this.lossMs = 200;
+    this.confirmMs = 150;
+    this.lossMs = 180;
     this.lastCommittedGesture = "DETENER";
     this.candidateGesture = "DETENER";
     this.candidateSince = 0;
@@ -551,6 +551,8 @@ export class TwinVoiceModality {
     this.directSend = false; // En 5.4 confirmación explícita obligatoria por defecto
     this.continuousMode = false;
     this.isListening = false;
+    this.lastInterimFiredAt = 0;
+    this.lastInterimCode = null;
     this.rec = null;
   }
 
@@ -574,7 +576,7 @@ export class TwinVoiceModality {
     const rec = new Ctor();
     rec.lang = "es-MX";
     rec.continuous = this.continuousMode;
-    rec.interimResults = false;
+    rec.interimResults = true;
     rec.maxAlternatives = 3;
     this.rec = rec;
 
@@ -583,7 +585,7 @@ export class TwinVoiceModality {
       this.onListeningChange?.(true, this.continuousMode);
       this.onStatus?.(
         this.continuousMode
-          ? "Escucha continua activa... di órdenes claras (ej. avanza, izquierda, sube, detente)."
+          ? "Escucha continua activa (ejecución automática)... di: avanza, atrás, izquierda, derecha, sube, baja, detente."
           : "Escuchando 1 instrucción en español..."
       );
     };
@@ -591,7 +593,7 @@ export class TwinVoiceModality {
     rec.onresult = async (ev) => {
       const lastResult = ev.results[ev.results.length - 1];
       if (!lastResult) return;
-      // Evaluar las 3 alternativas de SpeechRecognition para resistir ruido ambiental (como en 5.3)
+      const isFinal = Boolean(lastResult.isFinal);
       const alternatives = [];
       for (let i = 0; i < lastResult.length; i++) {
         const t = (lastResult[i]?.transcript || "").trim();
@@ -600,7 +602,28 @@ export class TwinVoiceModality {
       if (alternatives.length === 0) return;
 
       const fastMatch = this._matchAlternativesFast(alternatives);
+      const now = Date.now();
+
+      // Reacción ultra-rápida en resultado interino (sin esperar silencio de 1.2s) cuando está en envío directo/continuo
+      if (!isFinal) {
+        if (fastMatch && (this.directSend || this.continuousMode)) {
+          if (fastMatch.code !== this.lastInterimCode || now - this.lastInterimFiredAt > 1100) {
+            this.lastInterimCode = fastMatch.code;
+            this.lastInterimFiredAt = now;
+            await this._deliverProposal(fastMatch);
+          }
+        }
+        return;
+      }
+
+      // Si ya se disparó exactamente este código hace < 1.2s por interino, evitar doble envío
+      if (fastMatch && fastMatch.code === this.lastInterimCode && now - this.lastInterimFiredAt < 1200) {
+        return;
+      }
+
       if (fastMatch) {
+        this.lastInterimCode = fastMatch.code;
+        this.lastInterimFiredAt = now;
         await this._deliverProposal(fastMatch);
       } else {
         await this.interpretText(alternatives[0]);
@@ -701,9 +724,9 @@ export class TwinVoiceModality {
 
   async _deliverProposal(prop) {
     this.onCommandHighlight?.(prop.codigo);
-    if (this.directSend) {
+    if (this.directSend || this.continuousMode) {
       this.pendingProposal = null;
-      this.onProposal?.(prop, `Envío directo ejecutado: ${prop.codigo} (#${prop.code})`);
+      this.onProposal?.(prop, `Ejecutado automáticamente: ${prop.codigo} (#${prop.code})`);
       await this.onDirectCommand?.(prop);
       return;
     }
