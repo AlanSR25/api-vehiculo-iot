@@ -4,9 +4,9 @@
  */
 
 import { TwinMotionController } from "./twin-motion.js?v=20261209a";
-import { TwinSyncController, TwinMode, InputModality } from "./twin-sync.js?v=20261209a";
+import { TwinSyncController, TwinMode, InputModality } from "./twin-sync.js?v=20261211a";
 import { TwinViewer3D } from "./twin-viewer.js?v=20261209f";
-import { TwinGyroModality, TwinVoiceModality, TwinCvModality } from "./twin-modalities.js?v=20261209e";
+import { TwinGyroModality, TwinVoiceModality, TwinCvModality } from "./twin-modalities.js?v=20261211a";
 import { VirtualJoystick } from "../components/joystick.js?v=20261206a";
 
 const DIR_TO_CODE = {

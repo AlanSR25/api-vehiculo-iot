@@ -322,10 +322,18 @@ export class TwinSyncController {
     }
 
     // 2. Descartar eventos obsoletos (anteriores a la reconexión o fuera de orden)
+    // Nota: solo se compara eventTsMs vs connectedAtMs si ambos relojes están sincronizados (desfase < 30 s)
+    // para evitar falsos descartes cuando el reloj del PC/móvil difiere del reloj UTC del servidor.
     const seq = msg.secuencia !== undefined ? Number(msg.secuencia) : msg.id_historial !== undefined ? Number(msg.id_historial) : null;
     const eventTsMs = msg.timestamp ? Date.parse(msg.timestamp) : NaN;
+    const clockSkewMs = Number.isFinite(eventTsMs) && this.connectedAtMs > 0 ? Math.abs(eventTsMs - this.connectedAtMs) : 0;
 
-    if (Number.isFinite(eventTsMs) && this.connectedAtMs > 0 && eventTsMs < this.connectedAtMs - 1500) {
+    if (
+      Number.isFinite(eventTsMs) &&
+      this.connectedAtMs > 0 &&
+      clockSkewMs < 30000 &&
+      eventTsMs < this.connectedAtMs - 1500
+    ) {
       return { applied: false, reason: "STALE_PRE_RECONNECT" };
     }
     if (seq !== null && Number.isFinite(seq) && this.lastEventSeq >= 0 && seq <= this.lastEventSeq) {
@@ -346,7 +354,8 @@ export class TwinSyncController {
     if (Number.isFinite(eventTsMs)) this.lastEventTsMs = eventTsMs;
 
     const receivedAt = this.nowMs();
-    this.lastLatencyMs = Number.isFinite(eventTsMs) ? Math.max(0, Math.round(receivedAt - eventTsMs)) : 0;
+    const rawLat = Number.isFinite(eventTsMs) ? Math.round(receivedAt - eventTsMs) : 0;
+    this.lastLatencyMs = rawLat >= 0 && rawLat < 15000 ? rawLat : 1;
 
     // Clasificar significado del evento (Requisito 1.5)
     const classification = msg.telemetria_medida

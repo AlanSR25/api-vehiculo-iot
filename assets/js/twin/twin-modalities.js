@@ -9,7 +9,7 @@
  *     al ruido + escucha 1 orden / escucha continua + Gemini/Groq /iot-ia/voice/interpret + confirmación explícita).
  */
 
-import { InputModality, resolveCommandCode } from "./twin-sync.js?v=20261209a";
+import { InputModality, resolveCommandCode } from "./twin-sync.js?v=20261211a";
 import {
   evaluateHandsGesture,
   buildNeutralCalibration,
@@ -296,14 +296,16 @@ export class TwinCvModality {
       this.lastCommittedGesture
     );
 
-    // 1. Parada inmediata (ambos puños o conflicto simultáneo)
-    if (evalRes.immediateStop) {
+    // 1. Parada inmediata (ambos puños, conflicto simultáneo o cualquier puño cerrado DETENER)
+    if (evalRes.immediateStop || evalRes.gesture === "DETENER") {
       this.noHandSince = 0;
+      this.candidateGesture = "DETENER";
+      this.candidateSince = now;
       if (this.lastCommittedGesture !== "DETENER") {
         this._emitGesture("DETENER", evalRes.reason);
       } else {
         this.onGestureHighlight?.("DETENER");
-        this.onStatus?.(evalRes.reason);
+        this.onStatus?.(`DETENER (#9) · ${evalRes.reason}`);
       }
       return;
     }
@@ -319,8 +321,19 @@ export class TwinCvModality {
     }
     this.noHandSince = 0;
 
-    // 3. Ambiguo o neutral -> no disparar comandos falsos
-    if (evalRes.gesture === "AMBIGUOUS" || evalRes.gesture === "NEUTRAL") {
+    // 3. Neutral (reposo) -> detener si estaba en movimiento; Ambiguo -> no disparar comandos falsos
+    if (evalRes.gesture === "NEUTRAL") {
+      this.candidateGesture = "DETENER";
+      this.candidateSince = now;
+      if (this.lastCommittedGesture !== "DETENER") {
+        this._emitGesture("DETENER", evalRes.reason);
+      } else {
+        this.onStatus?.(evalRes.reason);
+      }
+      this.onGestureHighlight?.(null);
+      return;
+    }
+    if (evalRes.gesture === "AMBIGUOUS") {
       this.candidateGesture = evalRes.gesture;
       this.candidateSince = now;
       this.onStatus?.(`${evalRes.reason}`);
