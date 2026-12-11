@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
   
   <!-- Estilos propios -->
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261209e" />
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261211d" />
 </head>
 <body>
 
@@ -144,9 +144,9 @@
     <section id="vistaGemelo" aria-label="Gemelo Digital 3D WZY Crane">
       <div id="twinFeedbackBanner" class="alert alert-info py-2 small mb-2 d-none" role="status" aria-live="polite"></div>
 
-      <div class="row g-3">
+      <div class="row g-3 twin-main-grid">
         <!-- Visor 3D Central (Three.js + OrbitControls + 6 vistas + DEMO/REAL) -->
-        <div class="col-12 col-xl-8">
+        <div class="col-12 col-xl-8 twin-viewer-col">
           <section class="glass-card p-3 twin-stage-card h-100">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
               <div class="d-flex flex-wrap align-items-center gap-2">
@@ -231,7 +231,7 @@
         </div>
 
         <!-- Columna derecha: STOP prioritario, 4 Modalidades (1 activa a la vez) y Prueba Articular DEMO -->
-        <div class="col-12 col-xl-4 d-flex flex-column gap-3">
+        <div class="col-12 col-xl-4 d-flex flex-column gap-3 twin-controls-col">
           <!-- STOP prioritario siempre visible -->
           <button id="btnTwinStop" type="button" class="btn btn-stop-priority w-100 d-flex align-items-center justify-content-center gap-2">
             <i class="bi bi-octagon-fill fs-5"></i> DETENER PRIORITARIO (9 · Esc)
@@ -1151,6 +1151,6 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
   <!-- Aplicación Modular ES6+ -->
-  <script type="module" src="assets/js/main.js?v=20261211c"></script>
+  <script type="module" src="assets/js/main.js?v=20261211d"></script>
 </body>
 </html>

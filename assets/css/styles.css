@@ -250,9 +250,92 @@ footer {
   background: #0b1220;
 }
 
-@media (max-width: 767px) {
+/* MÓVIL HORIZONTAL (Landscape): Visor 3D a la izquierda y Control a la derecha al mismo tiempo */
+@media (max-width: 1199px) and (orientation: landscape) {
+  .twin-main-grid {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: flex-start;
+  }
+
+  .twin-viewer-col {
+    flex: 0 0 56% !important;
+    max-width: 56% !important;
+    position: sticky;
+    top: 0.35rem;
+    z-index: 15;
+  }
+
+  .twin-controls-col {
+    flex: 0 0 44% !important;
+    max-width: 44% !important;
+    gap: 0.5rem !important;
+  }
+
+  .twin-stage-card {
+    padding: 0.55rem !important;
+  }
+
   .twin-viewport-wrap {
-    height: 320px;
+    height: min(64dvh, 300px) !important;
+    margin-bottom: 0.35rem !important;
+  }
+
+  .twin-controls-col .glass-card {
+    padding: 0.6rem !important;
+  }
+
+  #twinJoystickContainer {
+    width: 128px !important;
+    height: 128px !important;
+  }
+
+  .twin-cv-stage {
+    max-height: 145px;
+  }
+}
+
+/* MÓVIL VERTICAL (Portrait): Visor 3D FIJO arriba mientras operas el control abajo */
+@media (max-width: 991px) and (orientation: portrait) {
+  .twin-viewer-col {
+    position: sticky;
+    top: 0;
+    z-index: 25;
+  }
+
+  .twin-stage-card {
+    padding: 0.55rem !important;
+    background: rgba(15, 23, 42, 0.96) !important;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+  }
+
+  .twin-viewport-wrap {
+    height: 31dvh !important;
+    min-height: 205px;
+    max-height: 260px;
+    margin-bottom: 0.35rem !important;
+  }
+
+  /* Compactar barra de vistas y telemetría dentro del visor fijo para que quepa todo en pantalla */
+  .twin-stage-card > .row.g-2.small {
+    display: none;
+  }
+
+  .twin-controls-col {
+    gap: 0.65rem !important;
+  }
+
+  .twin-controls-col .glass-card {
+    padding: 0.7rem !important;
+  }
+
+  #twinJoystickContainer {
+    width: 136px !important;
+    height: 136px !important;
+  }
+
+  .twin-cv-stage {
+    max-height: 165px;
   }
 }
 
