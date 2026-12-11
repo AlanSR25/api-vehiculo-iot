@@ -63,7 +63,7 @@ export const CONFIG = {
   },
 
   // Parámetros de monitoreo periódico (tolerantes a redes lentas)
-  HEALTH_CHECK_INTERVAL_MS: 15000,
+  HEALTH_CHECK_INTERVAL_MS: 25000,
   WS_RECONNECT_INTERVAL_MS: 3000,
   REQUEST_TIMEOUT_MS: 15000,
 };

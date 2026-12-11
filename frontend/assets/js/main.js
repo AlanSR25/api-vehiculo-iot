@@ -6,14 +6,14 @@
  * - Reserva temporal de Invitado con cuenta regresiva y detención segura automática.
  */
 
-import { CONFIG } from "./config.js?v=20261211a";
+import { CONFIG } from "./config.js?v=20261211b";
 import { apiService } from "./services/apiService.js?v=20261206a";
 import { wsService, WsState } from "./services/wsService.js?v=20261206a";
 import { appState } from "./state/appState.js?v=20261206a";
 import { VirtualJoystick } from "./components/joystick.js?v=20261206a";
 import { monitoreoManager } from "./components/monitoreo.js?v=20261206a";
 import { administracionManager } from "./components/administracion.js?v=20261206a";
-import { DigitalTwinApp } from "./twin/twin-controller.js?v=20261211a";
+import { DigitalTwinApp } from "./twin/twin-controller.js?v=20261211b";
 
 const COMANDO_MAP = {
   AVANZAR: 1,
