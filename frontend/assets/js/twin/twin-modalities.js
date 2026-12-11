@@ -9,7 +9,7 @@
  *     al ruido + escucha 1 orden / escucha continua + Gemini/Groq /iot-ia/voice/interpret + confirmación explícita).
  */
 
-import { InputModality, resolveCommandCode } from "./twin-sync.js?v=20261211a";
+import { InputModality, resolveCommandCode } from "./twin-sync.js?v=20261211e";
 import {
   evaluateHandsGesture,
   buildNeutralCalibration,
@@ -553,7 +553,13 @@ export class TwinVoiceModality {
     this.isListening = false;
     this.lastInterimFiredAt = 0;
     this.lastInterimCode = null;
+    this.lastExecutedCode = 1; // Para resolver "haz lo contrario" / "al revés"
     this.rec = null;
+  }
+
+  setLastCommandCode(code) {
+    const c = Number(code);
+    if (c >= 1 && c <= 8) this.lastExecutedCode = c;
   }
 
   setProvider(provider) {
@@ -601,10 +607,10 @@ export class TwinVoiceModality {
       }
       if (alternatives.length === 0) return;
 
-      const fastMatch = this._matchAlternativesFast(alternatives);
+      const fastMatch = this._matchSingleWordFast(alternatives);
       const now = Date.now();
 
-      // Reacción ultra-rápida en resultado interino (sin esperar silencio de 1.2s) cuando está en envío directo/continuo
+      // Reacción ultra-rápida solo para comandos directos de 1 palabra (ej. "avanza", "detente")
       if (!isFinal) {
         if (fastMatch && (this.directSend || this.continuousMode)) {
           if (fastMatch.code !== this.lastInterimCode || now - this.lastInterimFiredAt > 1100) {
@@ -626,6 +632,7 @@ export class TwinVoiceModality {
         this.lastInterimFiredAt = now;
         await this._deliverProposal(fastMatch);
       } else {
+        // Frases naturales ("enciende el foco", "haz lo contrario", "está oscuro", etc.) -> Gemini / Groq IA!
         await this.interpretText(alternatives[0]);
       }
     };
@@ -666,33 +673,64 @@ export class TwinVoiceModality {
     this.onListeningChange?.(false, false);
   }
 
-  _matchAlternativesFast(alternatives) {
+  _matchSingleWordFast(alternatives) {
+    // Solo dispara rápido sin pasar por LLM cuando el usuario dice una orden corta literal (1-2 palabras)
     for (const raw of alternatives) {
-      const parsed = this._localParse(raw);
-      if (parsed && parsed.valido) return parsed;
+      const words = String(raw || "").trim().split(/\s+/).filter(Boolean);
+      if (words.length <= 2) {
+        const parsed = this._localParse(raw, { strictShort: true });
+        if (parsed && parsed.valido) return parsed;
+      }
     }
     return null;
   }
 
-  _localParse(rawText) {
+  _resolveOppositeCommand(rawText) {
+    const oppositeMap = {
+      1: { codigo: "RETROCEDER", code: 2, dur: 900 },
+      2: { codigo: "AVANZAR", code: 1, dur: 900 },
+      3: { codigo: "GIRAR_DERECHA", code: 4, dur: 800 },
+      4: { codigo: "GIRAR_IZQUIERDA", code: 3, dur: 800 },
+      5: { codigo: "BAJAR", code: 6, dur: 850 },
+      6: { codigo: "SUBIR", code: 5, dur: 850 },
+      7: { codigo: "LUCES", code: 7, dur: 700 },
+      8: { codigo: "DETENER", code: 9, dur: 0 },
+    };
+    const opp = oppositeMap[this.lastExecutedCode] || oppositeMap[1];
+    return {
+      valido: true,
+      transcripcion: rawText,
+      codigo: opp.codigo,
+      code: opp.code,
+      duracion_ms: opp.dur,
+      proveedor: "ia-contextual",
+    };
+  }
+
+  _localParse(rawText, { strictShort = false } = {}) {
     const text = String(rawText || "").trim();
     const clean = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-    // Seguridad IA: rechazar negaciones
+    // Seguridad IA: rechazar negaciones explícitas ("no avances", "no gires")
     if (/\b(no|nunca|jamas|sin|ni|tampoco)\b/.test(clean)) {
       return { valido: false, motivo: `Rechazada por seguridad (negación): "${text}"` };
     }
 
+    // Órdenes contextuales inteligentes ("haz lo contrario", "al revés", "el otro lado", "lo opuesto")
+    if (!strictShort && /\b(contrario|opuesto|reves|inverso|otro lado|sentido contrario)\b/.test(clean)) {
+      return this._resolveOppositeCommand(text);
+    }
+
     const rules = [
-      [/\b(detente|deten|detener|para|parar|alto|stop|frena|quieto)\b/, "DETENER", 9, 0],
-      [/\b(avanza|avanzar|adelante|frente|enfrente|camina)\b/, "AVANZAR", 1, 900],
-      [/\b(retrocede|retroceder|atras|reversa|regresa)\b/, "RETROCEDER", 2, 900],
+      [/\b(detente|deten|detener|para|parar|alto|stop|frena|quieto|espera)\b/, "DETENER", 9, 0],
+      [/\b(avanza|avanzar|adelante|frente|enfrente|camina|arranca|sigue)\b/, "AVANZAR", 1, 900],
+      [/\b(retrocede|retroceder|atras|reversa|regresa|echate|devuelvete)\b/, "RETROCEDER", 2, 900],
       [/\b(izquierda|izq)\b/, "GIRAR_IZQUIERDA", 3, 800],
       [/\b(derecha|der)\b/, "GIRAR_DERECHA", 4, 800],
-      [/\b(sube|subir|arriba|levanta|elevar|izar)\b/, "SUBIR", 5, 850],
-      [/\b(baja|bajar|abajo|descender|soltar)\b/, "BAJAR", 6, 850],
-      [/\b(luz|luces|faro|faros|enciende|prende)\b/, "LUCES", 7, 700],
-      [/\b(graba|grabar|secuencia|reproduce|reproducir)\b/, "GRABAR_SECUENCIA", 8, 700],
+      [/\b(sube|subir|arriba|levanta|elevar|izar|alza)\b/, "SUBIR", 5, 850],
+      [/\b(baja|bajar|abajo|descender|suelta|bajarla)\b/, "BAJAR", 6, 850],
+      [/\b(luz|luces|faro|faros|foco|focos|lampara|linterna|oscuro|ilumina|alumbra|enciende|prende|apaga)\b/, "LUCES", 7, 700],
+      [/\b(graba|grabar|secuencia|reproduce|reproducir|memoria)\b/, "GRABAR_SECUENCIA", 8, 700],
     ];
 
     const matches = [];
@@ -700,7 +738,6 @@ export class TwinVoiceModality {
       if (rx.test(clean)) matches.push({ codigo, code, dur });
     }
 
-    // Seguridad IA: rechazar órdenes múltiples contradictorias
     if (matches.length > 1) {
       return {
         valido: false,
@@ -716,13 +753,14 @@ export class TwinVoiceModality {
         codigo: m.codigo,
         code: m.code,
         duracion_ms: m.dur,
-        proveedor: "voz-rapida",
+        proveedor: strictShort ? "voz-rapida" : "ia-semantica",
       };
     }
     return null;
   }
 
   async _deliverProposal(prop) {
+    this.setLastCommandCode(prop.code);
     this.onCommandHighlight?.(prop.codigo);
     if (this.directSend || this.continuousMode) {
       this.pendingProposal = null;
@@ -737,15 +775,25 @@ export class TwinVoiceModality {
   async interpretText(rawText) {
     const text = String(rawText || "").trim();
     if (!text) return;
-    this.onStatus?.(`Interpretando (${this.provider}): "${text}"...`);
+    this.onStatus?.(`Consultando IA (${this.provider.toUpperCase()}): "${text}"...`);
 
-    // 1. Intentar IA remota real (Gemini o Groq en servidor) si hay sesión JWT
+    const codeNames = {
+      1: "AVANZAR", 2: "RETROCEDER", 3: "GIRAR_IZQUIERDA", 4: "GIRAR_DERECHA",
+      5: "SUBIR", 6: "BAJAR", 7: "LUCES", 8: "GRABAR_SECUENCIA", 9: "DETENER",
+    };
+    const clean = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const wantsOpposite = /\b(contrario|opuesto|reves|inverso|otro lado|sentido contrario)\b/.test(clean);
+
+    // 1. Consultar IA real (Gemini o Groq en el servidor) enviando contexto del último movimiento
     const token = this.getToken?.() || "";
     if (token) {
       try {
+        const contextualPrompt = wantsOpposite
+          ? `El último movimiento ejecutado fue ${codeNames[this.lastExecutedCode] || "AVANZAR"}. El usuario pidió: "${text}". Ejecuta el movimiento opuesto.`
+          : text;
         const fd = new FormData();
         fd.append("proveedor", this.provider);
-        fd.append("texto_prueba", text);
+        fd.append("texto_prueba", contextualPrompt);
         const res = await fetch(AI_INTERPRET_URL, {
           method: "POST",
           headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
@@ -757,7 +805,7 @@ export class TwinVoiceModality {
           if (code) {
             const prop = {
               valido: true,
-              transcripcion: data.transcripcion || text,
+              transcripcion: text,
               codigo: data.codigo,
               code,
               duracion_ms: data.duracion_ms || 750,
@@ -766,18 +814,27 @@ export class TwinVoiceModality {
             await this._deliverProposal(prop);
             return;
           }
+          // Si Gemini rechazó por falta de contexto en "haz lo contrario" o "enciende foco", intentar fallback semántico (salvo negación)
+          if (!/\b(no|nunca|jamas|sin|ni|tampoco)\b/.test(clean)) {
+            const semantic = this._localParse(text, { strictShort: false });
+            if (semantic && semantic.valido) {
+              semantic.proveedor = `${this.provider}+semantica`;
+              await this._deliverProposal(semantic);
+              return;
+            }
+          }
           this.pendingProposal = null;
           this.onCommandHighlight?.(null);
           this.onProposal?.(null, data.motivo || "Rechazada por IA.");
           return;
         }
       } catch {
-        // Fallback local limpio si el servicio IA no responde
+        // Fallback semántico si el servicio IA no responde
       }
     }
 
-    // 2. Parser local seguro (DEMO o respaldo sin token)
-    const local = this._localParse(text);
+    // 2. Motor semántico inteligente local (DEMO sin sesión o respaldo de red)
+    const local = this._localParse(text, { strictShort: false });
     if (local && local.valido) {
       await this._deliverProposal(local);
       return;

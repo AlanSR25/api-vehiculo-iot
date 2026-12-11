@@ -4,9 +4,9 @@
  */
 
 import { TwinMotionController } from "./twin-motion.js?v=20261209a";
-import { TwinSyncController, TwinMode, InputModality } from "./twin-sync.js?v=20261211a";
+import { TwinSyncController, TwinMode, InputModality } from "./twin-sync.js?v=20261211e";
 import { TwinViewer3D } from "./twin-viewer.js?v=20261209f";
-import { TwinGyroModality, TwinVoiceModality, TwinCvModality } from "./twin-modalities.js?v=20261211b";
+import { TwinGyroModality, TwinVoiceModality, TwinCvModality } from "./twin-modalities.js?v=20261211e";
 import { VirtualJoystick } from "../components/joystick.js?v=20261206a";
 
 const DIR_TO_CODE = {
@@ -177,6 +177,7 @@ export class DigitalTwinApp {
 
   handleWssEvent(msg) {
     const res = this.sync.handleWssEvent(msg);
+    if (res?.code) this.voice?.setLastCommandCode(res.code);
     this._renderTelemetry();
     return res;
   }
