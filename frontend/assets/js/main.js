@@ -8,7 +8,7 @@
 
 import { CONFIG } from "./config.js?v=20261211b";
 import { apiService } from "./services/apiService.js?v=20261206a";
-import { wsService, WsState } from "./services/wsService.js?v=20261206a";
+import { wsService, WsState } from "./services/wsService.js?v=20261211c";
 import { appState } from "./state/appState.js?v=20261206a";
 import { VirtualJoystick } from "./components/joystick.js?v=20261206a";
 import { monitoreoManager } from "./components/monitoreo.js?v=20261206a";
@@ -565,7 +565,7 @@ function initWebSocketListeners() {
       apiOnline: apiHealthOnline,
       hasSession: Boolean(apiService.getToken()),
     });
-    if (state === WsState.ONLINE && apiService.getToken()) {
+    if (state === WsState.ONLINE && apiService.getToken() && !dom.vistaMonitoreo?.classList.contains("d-none")) {
       monitoreoManager.cargarDatosCompletos().catch(() => {});
     }
   });
