@@ -301,11 +301,15 @@ export class TwinSyncController {
     const evento = String(msg.evento || "").toUpperCase();
     const validEvents = new Set([
       "MOVIMIENTO",
+      "MOVIMIENTO_INDIVIDUAL",
       "MOVIMIENTO_REGISTRADO",
       "COMANDO",
       "MOVIMIENTO_DEMO",
       "DEMO_FINALIZADA",
       "DEMO_CANCELADA",
+      "GRABACION_INICIADA",
+      "SECUENCIA_INICIADA",
+      "SECUENCIA_FINALIZADA",
       "SESION_INVITADO_EXPIRADA",
     ]);
 
@@ -314,7 +318,11 @@ export class TwinSyncController {
       msg.estado?.codigo ??
       msg.comando ??
       msg.estado?.comando ??
-      (evento === "DEMO_FINALIZADA" || evento === "DEMO_CANCELADA" || evento === "SESION_INVITADO_EXPIRADA" ? 9 : null);
+      (evento === "GRABACION_INICIADA" || evento === "SECUENCIA_INICIADA"
+        ? 8
+        : evento === "DEMO_FINALIZADA" || evento === "DEMO_CANCELADA" || evento === "SECUENCIA_FINALIZADA" || evento === "SESION_INVITADO_EXPIRADA"
+        ? 9
+        : null);
 
     const code = resolveCommandCode(rawCode);
     if (!code || (evento && !validEvents.has(evento) && !evento.includes("MOVIMIENTO") && !evento.includes("COMANDO"))) {
