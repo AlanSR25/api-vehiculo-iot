@@ -440,7 +440,10 @@ export class DigitalTwinApp {
       if (this.dom.btnVoiceReject) this.dom.btnVoiceReject.disabled = true;
     });
 
-    // Seguridad al ocultar pestaña
+    // Seguridad al ocultar pestaña + resize automático al rotar el teléfono
+    window.addEventListener("orientationchange", () => {
+      setTimeout(() => this.viewer?.resize(), 180);
+    });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden && this.sync.mode === TwinMode.REAL) {
         this.sync.disarm("Pestaña oculta (seguridad)", { requestRemoteStop: true });
